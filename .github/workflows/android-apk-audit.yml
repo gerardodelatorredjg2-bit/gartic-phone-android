@@ -1,0 +1,45 @@
+name: Android APK inspection (ARMv7 + ARM64)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "input/**"
+      - "tools/run-android-apk-audit.sh"
+      - ".github/workflows/android-apk-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android inspection tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platform-tools" "build-tools;35.0.0" "platforms;android-35"
+
+      - name: Inspect APKs, manifests, signatures and ABI
+        run: bash tools/run-android-apk-audit.sh "input/Gartic Phone.apks.zip"
+
+      - name: Upload inspection report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gartic-phone-android-audit
+          path: build/apk-audit/
+          if-no-files-found: warn
+          retention-days: 30
