@@ -1,0 +1,80 @@
+name: Publish original Gartic Phone APK splits
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "input/Gartic Phone.apks.zip"
+      - ".github/workflows/publish-apks.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Validate and extract split APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="input/Gartic Phone.apks.zip"
+          test -s "$SOURCE"
+          unzip -tq "$SOURCE"
+          mkdir -p dist/apks
+          while IFS= read -r entry; do
+            case "$entry" in
+              *.apk)
+                name="$(basename "$entry")"
+                unzip -p "$SOURCE" "$entry" > "dist/apks/$name"
+                test -s "dist/apks/$name"
+                ;;
+            esac
+          done < <(unzip -Z1 "$SOURCE")
+          test -s "dist/apks/base.apk"
+          test -s "dist/apks/split_config.arm64_v8a.apk"
+          cp "$SOURCE" "dist/Gartic-Phone-original.apks.zip"
+          (cd dist/apks && zip -qr ../Gartic-Phone-split-apks.zip .)
+          {
+            echo "Original input:"
+            sha256sum "$SOURCE"
+            echo
+            echo "Extracted APK files:"
+            sha256sum dist/apks/*.apk
+          } > dist/SHA256SUMS.txt
+
+      - name: Upload downloadable workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: gartic-phone-original-apks
+          path: |
+            dist/Gartic-Phone-original.apks.zip
+            dist/Gartic-Phone-split-apks.zip
+            dist/apks/*.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish APKs as permanent GitHub Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="gartic-phone-original-apks"
+          ASSETS=(
+            "dist/Gartic-Phone-original.apks.zip"
+            "dist/Gartic-Phone-split-apks.zip"
+            dist/apks/*.apk
+            "dist/SHA256SUMS.txt"
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "Gartic Phone - APK originales (split)" \
+              --notes "Paquete original extraído y verificado automáticamente. Instala base.apk junto con los splits correspondientes usando un instalador de APKs divididos. Consulta SHA256SUMS.txt para verificar integridad."
+          fi
