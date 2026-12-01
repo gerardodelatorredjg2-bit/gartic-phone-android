@@ -1,0 +1,68 @@
+name: Install and verify Android SDK tools
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/android-sdk-bootstrap.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  install-android-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install build tools and platform
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platform-tools" "build-tools;35.0.0" "platforms;android-35"
+
+      - name: Verify installed commands
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/.android/sdk}}"
+          REPORT="$RUNNER_TEMP/android-sdk-tools.txt"
+          {
+            echo "Android SDK tool installation"
+            echo "Java:"
+            java -version 2>&1
+            echo
+            echo "SDK manager:"
+            sdkmanager --version
+            echo
+            echo "SDK root: $SDK_ROOT"
+            echo
+            echo "aapt:"
+            "$SDK_ROOT/build-tools/35.0.0/aapt" version
+            echo
+            echo "apksigner:"
+            "$SDK_ROOT/build-tools/35.0.0/apksigner" version
+            echo
+            echo "zipalign:"
+            "$SDK_ROOT/build-tools/35.0.0/zipalign" -h 2>&1 | head -n 8 || true
+            echo
+            echo "apkanalyzer:"
+            command -v apkanalyzer
+            apkanalyzer --help 2>&1 | head -n 8 || true
+          } | tee "$REPORT"
+
+      - name: Upload SDK installation report
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-sdk-tools-installed
+          path: ${{ runner.temp }}/android-sdk-tools.txt
+          retention-days: 30
