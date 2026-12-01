@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "input/**"
+      - "input/Gartic Phone.apks.zip"
       - "tools/run-android-apk-audit.sh"
       - ".github/workflows/android-apk-audit.yml"
 
