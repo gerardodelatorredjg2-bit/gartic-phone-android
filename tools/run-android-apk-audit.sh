@@ -37,9 +37,10 @@ say ""
 say "===== APK / ABI inventory ====="
 python3 tools/apk-abi-audit.py "$ARCHIVE" 2>&1 | tee -a "$REPORT"
 
-AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
-APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
+SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/.android/sdk}}"
+AAPT="$SDK_ROOT/build-tools/35.0.0/aapt"
+APKSIGNER="$SDK_ROOT/build-tools/35.0.0/apksigner"
+ZIPALIGN="$SDK_ROOT/build-tools/35.0.0/zipalign"
 
 while IFS= read -r -d '' apk; do
   name="$(basename "$apk")"
