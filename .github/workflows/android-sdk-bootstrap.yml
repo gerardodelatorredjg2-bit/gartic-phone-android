@@ -27,8 +27,7 @@ jobs:
 
       - name: Install build tools and platform
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager --install "platform-tools" "build-tools;35.0.0" "platforms;android-35"
+          yes | android sdk install platform-tools build-tools/35.0.0 platforms/android-35
 
       - name: Verify installed commands
         shell: bash
@@ -41,8 +40,8 @@ jobs:
             echo "Java:"
             java -version 2>&1
             echo
-            echo "SDK manager:"
-            sdkmanager --version
+            echo "Android CLI:"
+            android --version
             echo
             echo "SDK root: $SDK_ROOT"
             echo
