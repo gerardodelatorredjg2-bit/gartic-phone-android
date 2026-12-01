@@ -5,7 +5,6 @@ on:
   push:
     paths:
       - "input/Gartic Phone.apks.zip"
-      - ".github/workflows/publish-apks.yml"
 
 permissions:
   contents: write
