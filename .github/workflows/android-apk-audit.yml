@@ -27,8 +27,7 @@ jobs:
 
       - name: Install Android inspection tools
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager --install "platform-tools" "build-tools;35.0.0" "platforms;android-35"
+          yes | android sdk install platform-tools build-tools/35.0.0 platforms/android-35
 
       - name: Inspect APKs, manifests, signatures and ABI
         run: bash tools/run-android-apk-audit.sh "input/Gartic Phone.apks.zip"
