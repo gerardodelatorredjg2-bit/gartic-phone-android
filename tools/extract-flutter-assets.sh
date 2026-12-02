@@ -11,13 +11,36 @@ if [[ ! -s "$SOURCE" ]]; then
   exit 2
 fi
 
-unzip -p "$SOURCE" base.apk > "$TMP/base.apk"
-test -s "$TMP/base.apk"
-if ! unzip -Z1 "$TMP/base.apk" | grep -q '^assets/flutter_assets/assets/'; then
-  echo "ERROR: Flutter asset bundle was not found inside base.apk" >&2
+# .apks archives commonly store base.apk under an internal directory.
+# Locate the APK by its Flutter asset bundle instead of assuming its path.
+mapfile -t APK_ENTRIES < <(unzip -Z1 "$SOURCE" | grep -Ei '(^|/)[^/]+\.apk$' || true)
+if [[ ${#APK_ENTRIES[@]} -eq 0 ]]; then
+  echo "ERROR: no APK entries found inside $SOURCE" >&2
+  unzip -Z1 "$SOURCE" | sed -n '1,80p' >&2
   exit 3
 fi
 
+FOUND_APK=""
+for entry in "${APK_ENTRIES[@]}"; do
+  candidate="$TMP/candidate.apk"
+  if ! unzip -p "$SOURCE" "$entry" > "$candidate"; then
+    continue
+  fi
+  if [[ -s "$candidate" ]] && unzip -Z1 "$candidate" 2>/dev/null | grep -q '^assets/flutter_assets/assets/'; then
+    cp "$candidate" "$TMP/base.apk"
+    FOUND_APK="$entry"
+    break
+  fi
+done
+
+if [[ -z "$FOUND_APK" ]]; then
+  echo "ERROR: no APK with assets/flutter_assets/assets was found." >&2
+  printf 'APK entries inspected:\n' >&2
+  printf '  %s\n' "${APK_ENTRIES[@]}" >&2
+  exit 4
+fi
+
+echo "Using Flutter asset APK entry: $FOUND_APK"
 mkdir -p "$TMP/extracted" "$DEST"
 unzip -q "$TMP/base.apk" 'assets/flutter_assets/assets/*' -d "$TMP/extracted"
 cp -R "$TMP/extracted/assets/flutter_assets/assets/." "$DEST/"
