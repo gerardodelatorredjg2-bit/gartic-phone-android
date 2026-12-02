@@ -44,5 +44,12 @@ echo "Using Flutter asset APK entry: $FOUND_APK"
 mkdir -p "$TMP/extracted" "$DEST"
 unzip -q "$TMP/base.apk" 'assets/flutter_assets/assets/*' -d "$TMP/extracted"
 cp -R "$TMP/extracted/assets/flutter_assets/assets/." "$DEST/"
+FILE_COUNT="$(find "$DEST" -type f | wc -l | tr -d ' ')"
+if [[ "$FILE_COUNT" -eq 0 ]]; then
+  echo "ERROR: asset extraction produced no files." >&2
+  exit 5
+fi
 echo "Recovered original Flutter visual/audio assets into $DEST"
-find "$DEST" -type f | wc -l
+echo "Recovered asset file count: $FILE_COUNT"
+echo "Recovered top-level folders:"
+find "$DEST" -mindepth 1 -maxdepth 1 -type d -printf '  %f\\n' | sort
