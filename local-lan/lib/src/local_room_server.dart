@@ -84,6 +84,13 @@ class LocalRoomServer {
     }
 
     if (request.method == 'GET' && request.uri.path == '/ws') {
+      // Reject public peers before upgrading: the game transport is LAN-only.
+      final remoteAddress = request.connectionInfo?.remoteAddress;
+      if (remoteAddress == null || !_isPrivateIpv4(remoteAddress.address)) {
+        request.response.statusCode = HttpStatus.forbidden;
+        await request.response.close();
+        return;
+      }
       try {
         final socket = await WebSocketTransformer.upgrade(request);
         socket.pingInterval = const Duration(seconds: 20);
@@ -102,12 +109,6 @@ class LocalRoomServer {
   }
 
   void _handleSocket(WebSocket socket) {
-    // Reject non-private peers so the room is usable only on a local LAN.
-    if (!_isPrivateIpv4(socket.address.address) &&
-        !socket.address.address.startsWith('127.')) {
-      unawaited(socket.close(WebSocketStatus.policyViolation));
-      return;
-    }
     String? playerId;
     socket.listen(
       (dynamic raw) {
@@ -186,7 +187,7 @@ class LocalRoomServer {
               'playerName': _players[playerId]?.name ?? '',
               'payload': message['payload'],
             };
-            _hostEvents.add(event);
+            if (!_hostEvents.isClosed) _hostEvents.add(event);
             _broadcast(event);
             break;
           case 'chat':
@@ -198,7 +199,7 @@ class LocalRoomServer {
                 'playerName': _players[playerId]?.name ?? '',
                 'text': text,
               };
-              _hostEvents.add(event);
+              if (!_hostEvents.isClosed) _hostEvents.add(event);
               _broadcast(event);
             }
             break;
