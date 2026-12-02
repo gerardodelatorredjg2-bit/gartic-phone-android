@@ -1,40 +1,44 @@
-# Gartic Phone Android — ARMv7 + ARMv8 investigation
+# Gartic Phone Android — ARMv7 + ARM64 investigation
 
-This repository tracks analysis and packaging work for the supplied Gartic Phone split-APK set, with the goal of investigating compatibility with **ARMv7 (32-bit)** as well as **ARMv8/arm64 (64-bit)**.
+This repository tracks inspection and packaging work for the supplied Gartic Phone split-APK set, with the goal of investigating **ARMv7 (32-bit)** compatibility alongside **ARMv8/arm64 (64-bit)**.
 
 ## Original package set
 
-Source archive: `Gartic Phone.apks.zip` (provided locally; not redistributed here yet).
+Input archive: \`input/Gartic Phone.apks.zip\`.
 
-| File | Purpose |
+| APK | Purpose |
 |---|---|
-| `base.apk` | Main app package |
-| `split_config.arm64_v8a.apk` | Native libraries for ARM64 only |
-| `split_config.es.apk` | Spanish language resources |
-| `split_config.xxhdpi.apk` | Screen-density resources |
+| \`base.apk\` | Main app package |
+| \`split_config.arm64_v8a.apk\` | Native libraries for ARM64 only |
+| \`split_config.es.apk\` | Spanish language resources |
+| \`split_config.xxhdpi.apk\` | Screen-density resources |
 
-Initial inventory: the base APK contains no `lib/` native libraries. The ARM64 split contains Flutter-related native libraries, including `libapp.so`, `libflutter.so`, `libdartjni.so`, and `libbarhopper_v3.so`. **No ARMv7 native-library split was present in the supplied archive.**
+## Verified audit — 2026-12-02
+
+- Application ID: \`com.gartic.garticphone\`
+- Version: \`1.0.12\` (versionCode \`10012\`)
+- Minimum Android: 7.0 / API 24
+- Target / compile SDK: 36
+- APK ZIP integrity: passed
+- APK signature verification: passed on all 4 splits
+- ZIP alignment verification: passed on all 4 splits
+- Native ABI inventory: **7 ARM64 libraries, 0 ARMv7 libraries**
+
+The native libraries in \`split_config.arm64_v8a.apk\` are Flutter/Dart-related binaries, including \`libapp.so\` and \`libflutter.so\`. See [the verified audit report](analysis/audit-results-2026-12-02.md) and [the successful GitHub Actions run](https://github.com/gerardodelatorredjg2-bit/gartic-phone-android/actions/runs/46775888703).
 
 ## Compatibility status
 
-- [x] Preserve and inventory original APK splits.
-- [x] Confirm repository is public.
-- [x] Confirm ARM64 native split is present.
-- [ ] Locate or build a legitimate ARMv7-compatible set of native libraries.
-- [ ] Inspect package metadata, Flutter version, and native dependencies.
-- [ ] Determine a safe repackaging/install strategy.
-- [ ] Test installation and launch on ARMv7 and ARM64 devices.
-- [ ] Record results and distribute verified artifacts only.
+- [x] Preserve the original split APK archive.
+- [x] Install Android SDK inspection tools in GitHub Actions.
+- [x] Verify APK ZIP integrity, signatures and alignment.
+- [x] Confirm ARM64 native libraries are present.
+- [x] Confirm no ARMv7 native libraries are present.
+- [ ] Obtain the Flutter source project or a legitimate ARMv7 build from the developer.
+- [ ] Build and package \`armeabi-v7a\` plus \`arm64-v8a\`.
+- [ ] Test installation and launch on real ARMv7 and ARM64 devices.
 
-**Important:** ARMv7 support cannot be added by simply renaming the ARM64 split or changing a manifest flag. Native 32-bit libraries must be available or rebuilt from compatible source. A split APK set must also be installed together and all splits must share a signing certificate.
+**Important:** this repository does not yet contain an ARMv7-compatible APK. Renaming \`arm64-v8a\`, changing metadata or re-signing the current files cannot convert AArch64 machine code into 32-bit ARM code. A split APK set must also be installed together, and its splits must share the same signing certificate.
 
-## Working notes
+## Next technical route
 
-Initial archive contents and sizes (approximate):
-
-- `base.apk`: 14.35 MB
-- `split_config.arm64_v8a.apk`: 24.96 MB
-- `split_config.es.apk`: 29 KB
-- `split_config.xxhdpi.apk`: 148 KB
-
-Tooling needed for the next analysis pass: Android SDK build tools (`aapt`), APK signing/alignment tools, `adb`, and a decompiler/inspection tool (e.g. JADX or apktool).
+The input appears to be a compiled Flutter application. A real ARMv7 rebuild requires the original Flutter/Dart source plus compatible versions of every native plugin/dependency, or a separately supplied official ARMv7 split. Without one of those, only the ARM64 original can be preserved and validated.
