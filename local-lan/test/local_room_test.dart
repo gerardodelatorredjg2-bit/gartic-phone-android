@@ -87,6 +87,33 @@ void main() {
     });
 
 
+
+    test('ready status updates the room roster without Internet', () async {
+      final readyState = Completer<Map<String, Object?>>();
+      final sub = server.events.listen((event) {
+        if (event['type'] != 'room_state') return;
+        final roster = event['players'] as List<dynamic>;
+        final guest = roster.whereType<Map>().where((p) => p['id'] == 'p1');
+        if (guest.isNotEmpty && guest.first['ready'] == true && !readyState.isCompleted) {
+          readyState.complete(event);
+        }
+      });
+      final joined = client.events.firstWhere((event) => event['type'] == 'joined');
+      await client.connect(
+        hostIp: '127.0.0.1',
+        playerName: 'Invitado',
+        pin: '2468',
+        port: port,
+      );
+      await joined;
+      client.setReady(true);
+      final event = await readyState.future.timeout(const Duration(seconds: 3));
+      final roster = event['players'] as List<dynamic>;
+      final guest = roster.whereType<Map>().firstWhere((p) => p['id'] == 'p1');
+      expect(guest['ready'], true);
+      await sub.cancel();
+    });
+
     test('public IPs and hostnames are rejected without DNS', () async {
       await expectLater(
         client.connect(
