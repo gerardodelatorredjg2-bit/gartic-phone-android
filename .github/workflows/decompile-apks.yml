@@ -6,6 +6,7 @@ on:
     paths:
       - "tools/decompile-apks.sh"
       - "tools/run-flutterdec.sh"
+      - "analysis/flutter-static-analysis.md"
       - ".github/workflows/decompile-apks.yml"
       - "input/Gartic Phone.apks.zip"
 
