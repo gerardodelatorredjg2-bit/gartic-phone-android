@@ -45,14 +45,16 @@ All phones must be on the same local subnet. Some Wi-Fi routers enable client is
 - [x] Identify the original online Socket.IO/server-discovery path.
 - [x] Implement local host/client WebSocket transport with direct IP.
 - [x] Add a Flutter host/join screen, player list and local chat.
-- [x] Add a playable shared-prompt drawing round with touch canvas, undo, clear and drawing gallery; strokes travel through the offline LAN WebSocket.
-- [x] Add tests for IP joining, room presence, event relay, host events, PIN rejection and rejecting public/DNS destinations.
+- [x] Add a local touch drawing canvas with undo/clear and size-bounded stroke payloads.
+- [x] Add a first alternating telephone chain: private phrase/drawing turns, text guesses, sequential handoff, and final reveal. This is a reconstructed first mode, not the full original mode set.
+- [x] Add eight LAN tests for IP joining, roster presence, host/guest events, private turn delivery, secret-submission isolation, ready status, PIN rejection and rejecting public/DNS destinations.
 - [x] Add CI workflows for Dart tests and ARMv7/ARM64 demo APK builds.
-- [x] Pass static analysis and all six local networking integration tests (IP join, presence, host event, guest drawing event relay, ready state, public/DNS rejection and wrong PIN).
-- [ ] Complete the universal and split ARMv7/ARM64 APK build, then verify the APK ABI contents and attach the build artifact.
+- [x] Pass static analysis and all eight local networking integration tests, including private turn routing and preventing secret submission leaks.
+- [x] Configure the release workflow to generate only one universal APK containing both `armeabi-v7a` and `arm64-v8a` native libraries.
+- [ ] Complete the latest universal build, verify both ABI folders inside it and publish the current artifact.
 - [ ] Test two physical Android phones on a hotspot with mobile data disabled.
-- [x] Add an independent local drawing-round UI on top of the LAN transport.
-- [ ] Reconstruct the original game's round/turn rules and drawing payloads.
+- [x] Add a local game UI with private alternating draw/guess turns and end-of-chain reveal.
+- [ ] Recover and implement the complete original Gartic Phone round set, multi-book rotation, original game UI, and all drawing/guess payload formats.
 - [ ] Replace the original AOT-only UI/logic with the rebuilt source and create the complete local-only APK.
 
-**Important:** the current `local-lan/demo_flutter` app is a playable local drawing prototype, not the complete original Gartic Phone telephone game. The recovered APK contains AOT-only Dart code; no original Dart source was recovered, so the original screens and chained prompt/drawing round rules have not been reconstructed. A completed APK from this branch will be the new local drawing prototype, not a byte-for-byte conversion of the original game. Real two-phone hotspot testing is still required; CI tests use loopback networking.
+**Important:** the current `local-lan/demo_flutter` app is an early offline telephone-chain reconstruction, not yet the complete original Gartic Phone. It alternates private drawing and description turns from one opening phrase and reveals the chain at the end. The complete original modes, multi-book flow, and original interface remain unfinished. The original Dart source has not been recovered; AOT analysis is being run to recover class/method metadata, annotated native code and best-effort Dart-like pseudocode. Real two-phone hotspot testing is still required; CI tests use loopback networking.
