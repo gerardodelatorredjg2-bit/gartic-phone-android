@@ -33,6 +33,11 @@ class LocalRoomServer {
   bool _closed = false;
   bool _started = false;
 
+  final StreamController<Map<String, Object?>> _hostEvents =
+      StreamController<Map<String, Object?>>.broadcast();
+
+  /// Events for the host UI: room_state, game_event and chat.
+  Stream<Map<String, Object?>> get events => _hostEvents.stream;
   bool get isRunning => _httpServer != null && !_closed;
   int get boundPort => _httpServer?.port ?? port;
   int get playerCount => _players.length;
@@ -168,23 +173,27 @@ class LocalRoomServer {
               _send(socket, {'type': 'error', 'code': 'invalid_event'});
               break;
             }
-            _broadcast({
+            final event = <String, Object?>{
               'type': 'game_event',
               'event': eventName,
               'from': playerId,
               'playerName': _players[playerId]?.name ?? '',
               'payload': message['payload'],
-            });
+            };
+            _hostEvents.add(event);
+            _broadcast(event);
             break;
           case 'chat':
             final text = (message['text'] ?? '').toString().trim();
             if (text.isNotEmpty && text.runes.length <= 300) {
-              _broadcast({
+              final event = <String, Object?>{
                 'type': 'chat',
                 'from': playerId,
                 'playerName': _players[playerId]?.name ?? '',
                 'text': text,
-              });
+              };
+              _hostEvents.add(event);
+              _broadcast(event);
             }
             break;
           case 'leave':
@@ -208,13 +217,14 @@ class LocalRoomServer {
     if (!_validEventName(event)) {
       throw ArgumentError.value(event, 'event', 'Invalid local game event');
     }
-    _broadcast({
+    final message = <String, Object?>{
       'type': 'game_event',
       'event': event,
       'from': 'host',
       'playerName': _players['host']!.name,
       'payload': payload,
-    });
+    };
+    _broadcast(message);
   }
 
   void setHostName(String name) {
@@ -231,12 +241,14 @@ class LocalRoomServer {
   }
 
   void _broadcastState() {
-    _broadcast({
+    final event = <String, Object?>{
       'type': 'room_state',
       'roomId': roomId,
       'players': players,
       'internetRequired': false,
-    });
+    };
+    if (!_hostEvents.isClosed) _hostEvents.add(event);
+    _broadcast(event);
   }
 
   void _broadcast(Map<String, Object?> data) {
@@ -334,6 +346,7 @@ class LocalRoomServer {
     _players.clear();
     await _httpServer?.close(force: true);
     _httpServer = null;
+    await _hostEvents.close();
   }
 }
 
