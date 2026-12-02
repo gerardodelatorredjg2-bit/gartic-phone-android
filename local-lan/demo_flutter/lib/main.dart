@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:gartic_phone_local_lan/local_lan.dart';
 
+import 'local_drawing_game.dart';
+
 void main() => runApp(const GarticLocalLanDemo());
 
 class GarticLocalLanDemo extends StatelessWidget {
@@ -323,6 +325,16 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
             if (!_joining) _buildHostPanel(context) else _buildJoinPanel(context),
             const SizedBox(height: 16),
             _buildPlayers(context),
+            if (_hosting || _connected) ...[
+              const SizedBox(height: 16),
+              LocalDrawingGame(
+                isHost: _hosting,
+                server: _hosting ? _server : null,
+                client: _connected ? _client : null,
+                playerName: _name.text.trim().isEmpty ? 'Jugador' : _name.text.trim(),
+                playerCount: _players.length,
+              ),
+            ],
             const SizedBox(height: 16),
             _buildActivity(context),
           ],
@@ -372,12 +384,6 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 12),
-            FilledButton.tonalIcon(
-              onPressed: () => server.broadcastHostEvent('round_started', {'round': 1}),
-              icon: const Icon(Icons.play_arrow),
-              label: const Text('Enviar inicio de ronda (prueba)'),
-            ),
-            const SizedBox(height: 8),
             OutlinedButton(
               onPressed: _closeRoom,
               child: const Text('Cerrar sala'),
