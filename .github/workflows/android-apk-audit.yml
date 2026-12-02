@@ -5,6 +5,9 @@ on:
   push:
     paths:
       - "input/Gartic Phone.apks.zip"
+      - "tools/apk-abi-audit.py"
+      - "tools/run-android-apk-audit.sh"
+      - ".github/workflows/android-apk-audit.yml"
 
 permissions:
   contents: read
