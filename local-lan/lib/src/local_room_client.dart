@@ -34,6 +34,7 @@ class LocalRoomClient {
     int port = 38741,
     Duration timeout = const Duration(seconds: 8),
   }) async {
+    if (_disposed) throw StateError('Client has been disposed');
     if (_socket != null) {
       throw StateError('Already connected to a local room');
     }
@@ -69,11 +70,11 @@ class LocalRoomClient {
         }
       },
       onDone: () {
-        _socket = null;
+        if (identical(_socket, socket)) _socket = null;
         _emit({'type': 'disconnected'});
       },
       onError: (Object error, StackTrace stack) {
-        _socket = null;
+        if (identical(_socket, socket)) _socket = null;
         _emit({'type': 'connection_error', 'message': error.toString()});
       },
       cancelOnError: true,
