@@ -46,6 +46,67 @@ jobs:
       - name: Restore original Gartic Phone graphics, sounds and translations
         run: bash tools/extract-flutter-assets.sh "input/Gartic Phone.apks.zip" "local-lan/demo_flutter/assets/original"
 
+      - name: Register every nested original asset directory
+        working-directory: local-lan/demo_flutter
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("assets/original")
+          files = sorted(path for path in root.rglob("*") if path.is_file())
+          if not files:
+              raise SystemExit("No original Flutter assets were extracted")
+
+          directories = {root.as_posix()}
+          for path in files:
+              parent = path.parent
+              while parent == root or root in parent.parents:
+                  directories.add(parent.as_posix())
+                  if parent == root:
+                      break
+                  parent = parent.parent
+
+          pubspec = Path("pubspec.yaml")
+          lines = pubspec.read_text(encoding="utf-8").splitlines()
+          index = lines.index("  assets:")
+          end = index + 1
+          while end < len(lines) and lines[end].startswith("    - "):
+              end += 1
+          asset_lines = ["  assets:"] + [
+              f"    - {directory}/" for directory in sorted(directories)
+          ]
+          lines[index:end] = asset_lines
+          pubspec.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+          # Use a real recovered raster logo when one is present.
+          main = Path("lib/main.dart")
+          source = main.read_text(encoding="utf-8")
+          logos = [
+              path for path in files
+              if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+              and re.search(r"(logo|brand)", path.name, re.IGNORECASE)
+          ]
+          if logos:
+              logos.sort(key=lambda path: (
+                  0 if "logo" in path.name.lower() else 1,
+                  len(path.parts),
+                  path.as_posix(),
+              ))
+              selected = logos[0].as_posix()
+              source = source.replace(
+                  "assets/original/images/share/logo.png", selected
+              )
+              main.write_text(source, encoding="utf-8")
+              print(f"Selected original logo: {selected}")
+          else:
+              print("No raster logo filename found; UI text fallback remains enabled")
+
+          print(f"Recovered original files: {len(files)}")
+          print(f"Registered asset directories: {len(directories)}")
+          print(f"First asset folders: {sorted(directories)[:20]}")
+          PY
+
       - name: Allow local-only ws:// transport and set Android API floor
         working-directory: local-lan/demo_flutter
         run: |
