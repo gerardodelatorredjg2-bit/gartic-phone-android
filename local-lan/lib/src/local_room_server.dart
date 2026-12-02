@@ -188,7 +188,9 @@ class LocalRoomServer {
               'payload': message['payload'],
             };
             if (!_hostEvents.isClosed) _hostEvents.add(event);
-            _broadcast(event);
+            // Turn submissions contain the private answer/drawing. Only the
+            // host coordinator receives them; it sends the next clue privately.
+            if (eventName != 'turn_submitted') _broadcast(event);
             break;
           case 'chat':
             final text = (message['text'] ?? '').toString().trim();
@@ -217,6 +219,28 @@ class LocalRoomServer {
       onError: (Object error, StackTrace stack) => _removeSocket(socket),
       cancelOnError: true,
     );
+  }
+
+  /// Send a private game event to one connected guest. The host uses
+  /// this for secret prompts/turns so other players cannot see the clue early.
+  void sendHostEventToPlayer(String playerId, String event, [Object? payload]) {
+    if (!_validEventName(event)) {
+      throw ArgumentError.value(event, 'event', 'Invalid local game event');
+    }
+    if (playerId == 'host') return;
+    for (final entry in _sockets.entries) {
+      if (entry.value == playerId) {
+        _send(entry.key, <String, Object?>{
+          'type': 'game_event',
+          'event': event,
+          'from': 'host',
+          'playerName': _players['host']!.name,
+          'payload': payload,
+        });
+        return;
+      }
+    }
+    throw StateError('El jugador $playerId ya no está conectado');
   }
 
   /// Send the same game event format from the host UI.
