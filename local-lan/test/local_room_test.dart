@@ -190,6 +190,40 @@ void main() {
       await secondSub.cancel();
     });
 
+    test('guest cannot forge host-only room or game control events', () async {
+      final second = LocalRoomClient();
+      addTearDown(second.dispose);
+      final received = <Map<String, dynamic>>[];
+      final sub = server.events.listen((event) {
+        if (event['type'] == 'game_event') {
+          received.add(Map<String, dynamic>.from(event));
+        }
+      });
+      final joined = client.events.firstWhere((event) => event['type'] == 'joined');
+      await client.connect(
+        hostIp: '127.0.0.1',
+        playerName: 'Invitado',
+        pin: '2468',
+        port: port,
+      );
+      await joined;
+      final forbidden = Completer<Map<String, dynamic>>();
+      final guestSub = client.events.listen((event) {
+        if (event['type'] == 'error' &&
+            event['code'] == 'host_event_forbidden' &&
+            !forbidden.isCompleted) {
+          forbidden.complete(event);
+        }
+      });
+      client.sendGameEvent('chain_finished', {'books': []});
+      final error = await forbidden.future.timeout(const Duration(seconds: 3));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(error['code'], 'host_event_forbidden');
+      expect(received, isEmpty);
+      await sub.cancel();
+      await guestSub.cancel();
+    });
+
     test('ready status updates the room roster without Internet', () async {
       final readyState = Completer<Map<String, Object?>>();
       final sub = server.events.listen((event) {
