@@ -1,0 +1,79 @@
+name: Reverse engineer original Flutter AOT logic
+
+on:
+  push:
+    paths:
+      - "input/Gartic Phone.apks.zip"
+      - "tools/reverse-flutter-aot.sh"
+      - ".github/workflows/reverse-flutter-aot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install reverse-engineering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git python3 python3-pip python3-venv             cmake ninja-build build-essential pkg-config libicu-dev             libcapstone-dev unzip zip
+
+      - name: Extract original ARM64 Flutter libraries
+        run: |
+          set -euo pipefail
+          mkdir -p build/original/arm64
+          mapfile -t entries < <(unzip -Z1 "input/Gartic Phone.apks.zip" | grep -Ei '\.apk$')
+          found=0
+          for entry in "${entries[@]}"; do
+            unzip -p "input/Gartic Phone.apks.zip" "$entry" > /tmp/part.apk
+            if unzip -Z1 /tmp/part.apk | grep -q '^lib/arm64-v8a/libapp.so$' && unzip -Z1 /tmp/part.apk | grep -q '^lib/arm64-v8a/libflutter.so$'; then
+              unzip -p /tmp/part.apk lib/arm64-v8a/libapp.so > build/original/arm64/libapp.so
+              unzip -p /tmp/part.apk lib/arm64-v8a/libflutter.so > build/original/arm64/libflutter.so
+              found=1
+              break
+            fi
+          done
+          test "$found" = 1
+          file build/original/arm64/*.so
+          sha256sum build/original/arm64/*.so
+
+      - name: Run Blutter Dart AOT recovery
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/worawit/blutter.git tools/blutter
+          python3 -m venv .venv-blutter
+          . .venv-blutter/bin/activate
+          pip install --upgrade pip
+          pip install -r tools/blutter/scripts/requirements.txt
+          python tools/blutter/blutter.py build/original/arm64 build/blutter-output
+
+      - name: Preserve reverse-engineering report
+        if: always()
+        run: |
+          mkdir -p build/reverse-report
+          {
+            echo "# Gartic Phone Flutter AOT analysis"
+            echo
+            echo "Original ARM64 libapp.so and libflutter.so were extracted from the supplied APKS."
+            echo "Blutter output, when generated, contains Dart-aware annotated ARM64 assembly and recovered object/class metadata."
+            echo "This is reconstructed analysis, not the original Dart source."
+            echo
+            echo "## Output files"
+            find build/blutter-output -maxdepth 4 -type f 2>/dev/null | sort | head -500
+          } > build/reverse-report/README.md
+          cp -R build/blutter-output build/reverse-report/blutter-output 2>/dev/null || true
+          cp build/original/arm64/*.so build/reverse-report/ 2>/dev/null || true
+
+      - name: Upload AOT analysis
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gartic-phone-flutter-aot-analysis
+          path: build/reverse-report/
+          if-no-files-found: warn
+          retention-days: 30
