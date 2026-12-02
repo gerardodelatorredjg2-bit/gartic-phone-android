@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:gartic_phone_local_lan/local_lan.dart';
 
-/// Local "telephone" chain: each turn is private, then the result passes
-/// to the next player as alternating drawing and caption tasks.
+/// Offline reconstruction of the classic book-passing flow: everyone writes
+/// a starting phrase, books rotate privately in parallel, and the final
+/// screen reveals the full sequence of each book.
 class LocalDrawingGame extends StatefulWidget {
   const LocalDrawingGame({
     super.key,
     required this.isHost,
+    required this.playerId,
     required this.playerName,
     required this.playerCount,
     this.server,
@@ -16,6 +18,7 @@ class LocalDrawingGame extends StatefulWidget {
   });
 
   final bool isHost;
+  final String playerId;
   final String playerName;
   final int playerCount;
   final LocalRoomServer? server;
@@ -30,21 +33,20 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
   final TextEditingController _captionController = TextEditingController();
   StreamSubscription<Map<String, Object?>>? _hostSubscription;
   StreamSubscription<Map<String, dynamic>>? _clientSubscription;
+
   String? _gameId;
-  int _step = 0;
-  int _maxTurns = 0;
-  int _turnIndex = 0;
+  int _round = 0;
+  int _maxRounds = 6;
+  int _roundChoice = 6;
   List<Map<String, Object?>> _turnOrder = const [];
-  String _activePlayerId = '';
-  String _mode = 'draw';
-  String _previousPlayer = '';
-  dynamic _clue;
+  final Map<String, Map<String, Object?>> _books = {};
+  final Set<String> _submittedPlayers = {};
+  Map<String, dynamic>? _myTask;
+  final List<Map<String, Object?>> _strokes = [];
   bool _taskActive = false;
   bool _submitted = false;
   bool _finished = false;
   bool _busy = false;
-  final List<Map<String, Object?>> _strokes = [];
-  final List<Map<String, Object?>> _history = [];
 
   @override
   void initState() {
@@ -65,24 +67,12 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
   void _handleEvent(Map<String, dynamic> event) {
     if (!mounted) return;
     if (event['type'] == 'room_state' && widget.isHost &&
-        _gameId != null && !_finished && _turnOrder.isNotEmpty) {
-      final rawPlayers = event['players'];
-      final connectedIds = rawPlayers is List
-          ? rawPlayers.whereType<Map>().map((p) => p['id'].toString()).toSet()
-          : <String>{'host'};
-      if (_activePlayerId != 'host' &&
-          !connectedIds.contains(_activePlayerId)) {
-        _assignTurn(
-          index: (_turnIndex + 1) % _turnOrder.length,
-          step: _step,
-          mode: _mode,
-          clue: _clue,
-          previousPlayer: _previousPlayer,
-        );
-      }
+        _gameId != null && !_finished) {
+      _handleRosterChange(event['players']);
       return;
     }
     if (event['type'] != 'game_event') return;
+
     final name = event['event'];
     final raw = event['payload'];
     final data = raw is Map
@@ -90,177 +80,197 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
         : <String, dynamic>{};
 
     if (name == 'chain_started') {
+      final rawPlayers = data['players'];
       setState(() {
         _gameId = (data['gameId'] ?? '').toString();
-        _maxTurns = (data['maxTurns'] as num?)?.toInt() ?? 0;
-        _step = 0;
+        _maxRounds = (data['maxRounds'] as num?)?.toInt() ?? 6;
+        _round = 0;
+        _turnOrder = rawPlayers is List
+            ? rawPlayers.whereType<Map>().map(
+                (p) => Map<String, Object?>.from(p),
+              ).toList(growable: false)
+            : const [];
+        _books.clear();
+        _submittedPlayers.clear();
+        _myTask = null;
         _taskActive = false;
         _submitted = false;
         _finished = false;
-        _history.clear();
         _strokes.clear();
       });
     } else if (name == 'turn_assigned' && !widget.isHost) {
       _activateTask(data);
     } else if (name == 'turn_submitted' && widget.isHost) {
-      _acceptGuestSubmission(
+      _acceptSubmission(
         playerId: (event['from'] ?? '').toString(),
         playerName: (event['playerName'] ?? 'Jugador').toString(),
         data: data,
       );
     } else if (name == 'chain_finished') {
-      final entries = data['entries'];
+      final rawBooks = data['books'];
       setState(() {
         _finished = true;
         _taskActive = false;
         _submitted = true;
-        _history
+        _myTask = null;
+        _books
           ..clear()
-          ..addAll(entries is List
-              ? entries.whereType<Map>().map(
-                  (item) => Map<String, Object?>.from(item),
-                )
-              : const <Map<String, Object?>>[]);
+          ..addEntries(
+            rawBooks is List
+                ? rawBooks.whereType<Map>().map((rawBook) {
+                    final book = Map<String, Object?>.from(rawBook);
+                    return MapEntry(
+                      (book['ownerId'] ?? '').toString(),
+                      book,
+                    );
+                  })
+                : const <MapEntry<String, Map<String, Object?>>>[],
+          );
       });
     }
   }
 
-  void _startChain() {
+  void _startGame() {
     final server = widget.server;
-    final phrase = _promptController.text.trim();
-    if (!widget.isHost || server == null || phrase.isEmpty || _busy) return;
-    final participants = server.players;
-    if (participants.isEmpty) return;
-    _turnOrder = participants
+    if (!widget.isHost || server == null || _busy || _gameId != null) return;
+    final players = server.players;
+    if (players.length < 2) {
+      _showMessage('Conecta al menos a otro jugador para iniciar la partida.');
+      return;
+    }
+
+    final gameId = DateTime.now().microsecondsSinceEpoch.toString();
+    _turnOrder = players
         .map((player) => Map<String, Object?>.from(player))
         .toList(growable: false);
-    _turnIndex = 0;
-    final gameId = DateTime.now().microsecondsSinceEpoch.toString();
-    final maxTurns = (participants.length * 2).clamp(4, 24).toInt();
+    _gameId = gameId;
+    _round = 0;
+    _maxRounds = _roundChoice;
+    _books
+      ..clear()
+      ..addEntries(_turnOrder.map((player) {
+        final id = (player['id'] ?? '').toString();
+        return MapEntry(id, <String, Object?>{
+          'ownerId': id,
+          'ownerName': player['name'] ?? 'Jugador',
+          'entries': <Map<String, Object?>>[],
+        });
+      }));
+    _submittedPlayers.clear();
 
     setState(() {
       _busy = true;
-      _gameId = gameId;
-      _history
-        ..clear()
-        ..add(<String, Object?>{
-          'step': -1,
-          'playerName': 'Frase inicial',
-          'kind': 'prompt',
-          'text': phrase,
-        });
-      _step = 0;
-      _maxTurns = maxTurns;
-      _history.clear();
       _finished = false;
+      _taskActive = false;
+      _submitted = false;
     });
 
     server.broadcastHostEvent('chain_started', {
       'gameId': gameId,
-      'maxTurns': maxTurns,
-      'playerCount': participants.length,
+      'maxRounds': _maxRounds,
+      'players': _turnOrder,
     });
-    _assignTurn(
-      index: 0,
-      step: 0,
-      mode: 'draw',
-      clue: phrase,
-      previousPlayer: 'Frase inicial',
-    );
-    setState(() => _busy = false);
+    _assignRound();
+    if (mounted) setState(() => _busy = false);
   }
 
-  void _assignTurn({
-    required int index,
-    required int step,
-    required String mode,
-    required dynamic clue,
-    required String previousPlayer,
-  }) {
+  void _assignRound() {
     final server = widget.server;
-    if (server == null) return;
-    if (_turnOrder.isEmpty) return;
-    final availableIds = server.players.map((p) => p['id']).toSet();
-    var selectedIndex = index % _turnOrder.length;
-    Map<String, Object?>? player;
-    for (var offset = 0; offset < _turnOrder.length; offset++) {
-      final candidateIndex = (selectedIndex + offset) % _turnOrder.length;
-      final candidate = _turnOrder[candidateIndex];
-      if (availableIds.contains(candidate['id'])) {
-        selectedIndex = candidateIndex;
-        player = candidate;
-        break;
+    if (server == null || _gameId == null || _turnOrder.isEmpty) return;
+
+    _submittedPlayers.clear();
+    final connected = server.players
+        .map((player) => (player['id'] ?? '').toString())
+        .toSet();
+
+    for (var playerIndex = 0; playerIndex < _turnOrder.length; playerIndex++) {
+      final player = _turnOrder[playerIndex];
+      final playerId = (player['id'] ?? '').toString();
+      if (!connected.contains(playerId)) {
+        _markSkipped(playerId, (player['name'] ?? 'Jugador').toString());
+        continue;
+      }
+
+      final ownerIndex = _round == 0
+          ? playerIndex
+          : (playerIndex - _round) % _turnOrder.length;
+      final normalizedOwnerIndex = ownerIndex < 0
+          ? ownerIndex + _turnOrder.length
+          : ownerIndex;
+      final owner = _turnOrder[normalizedOwnerIndex];
+      final bookId = (owner['id'] ?? '').toString();
+      final book = _books[bookId];
+      if (book == null) continue;
+      final entries = _entriesOf(book);
+      final mode = _round == 0
+          ? 'write'
+          : (_round.isOdd ? 'draw' : 'guess');
+      final last = entries.isEmpty ? null : entries.last;
+      final clue = last == null
+          ? null
+          : (last['kind'] == 'drawing' ? last['strokes'] : last['text']);
+      final previousPlayer =
+          last == null ? '' : (last['playerName'] ?? '').toString();
+
+      final task = <String, dynamic>{
+        'gameId': _gameId,
+        'round': _round,
+        'maxRounds': _maxRounds,
+        'mode': mode,
+        'bookId': bookId,
+        'bookOwnerName': owner['name'] ?? 'Jugador',
+        'clue': clue,
+        'previousPlayer': previousPlayer,
+      };
+
+      if (playerId == widget.playerId) {
+        _activateTask(task);
+      } else {
+        try {
+          server.sendHostEventToPlayer(playerId, 'turn_assigned', task);
+        } catch (_) {
+          _markSkipped(playerId, (player['name'] ?? 'Jugador').toString());
+        }
       }
     }
-    if (player == null) {
-      _showMessage('No quedan jugadores conectados para continuar.');
-      return;
-    }
-    final playerId = (player['id'] ?? '').toString();
-    final payload = <String, Object?>{
-      'gameId': _gameId,
-      'step': step,
-      'maxTurns': _maxTurns,
-      'mode': mode,
-      'clue': clue,
-      'previousPlayer': previousPlayer,
-    };
-
-    setState(() {
-      _turnIndex = selectedIndex;
-      _step = step;
-      _activePlayerId = playerId;
-      _mode = mode;
-      _clue = clue;
-      _previousPlayer = previousPlayer;
-      _taskActive = playerId == 'host';
-      _submitted = false;
-      _strokes.clear();
-      _captionController.clear();
-    });
-
-    if (playerId != 'host') {
-      try {
-        server.sendHostEventToPlayer(playerId, 'turn_assigned', payload);
-      } catch (error) {
-        _showMessage('No se pudo entregar el turno: $error');
-      }
-    }
+    _finishRoundIfReady();
   }
 
-  void _activateTask(Map<String, dynamic> data) {
-    if (data['gameId'] != _gameId) return;
+  void _activateTask(Map<String, dynamic> task) {
+    if (task['gameId'] != _gameId) return;
     setState(() {
-      _step = (data['step'] as num?)?.toInt() ?? 0;
-      _maxTurns = (data['maxTurns'] as num?)?.toInt() ?? _maxTurns;
-      _mode = (data['mode'] ?? 'draw').toString();
-      _clue = data['clue'];
-      _previousPlayer = (data['previousPlayer'] ?? '').toString();
-      _activePlayerId = 'guest';
+      _myTask = task;
+      _round = (task['round'] as num?)?.toInt() ?? _round;
       _taskActive = true;
       _submitted = false;
       _strokes.clear();
+      _promptController.clear();
       _captionController.clear();
     });
   }
 
-  void _acceptGuestSubmission({
-    required String playerId,
-    required String playerName,
-    required Map<String, dynamic> data,
-  }) {
-    if (data['gameId'] != _gameId ||
-        (data['step'] as num?)?.toInt() != _step ||
-        playerId != _activePlayerId) {
-      return;
-    }
-    _recordAndAdvance(playerId, playerName, data);
-  }
-
   void _submitTurn() {
-    if (!_taskActive || _submitted || _gameId == null) return;
+    final task = _myTask;
+    if (!_taskActive || _submitted || _gameId == null || task == null) return;
+    final mode = (task['mode'] ?? 'write').toString();
     Map<String, Object?> result;
-    if (_mode == 'draw') {
+
+    if (mode == 'write' || mode == 'guess') {
+      final text = (mode == 'write'
+              ? _promptController.text
+              : _captionController.text)
+          .trim();
+      if (text.isEmpty) {
+        _showMessage(mode == 'write'
+            ? 'Escribe una frase para iniciar tu libro.'
+            : 'Escribe qué crees que representa el dibujo.');
+        return;
+      }
+      result = <String, Object?>{
+        'kind': mode == 'write' ? 'prompt' : 'caption',
+        'text': text,
+      };
+    } else {
       if (_strokes.isEmpty) {
         _showMessage('Haz el dibujo antes de enviarlo.');
         return;
@@ -269,80 +279,193 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
         'kind': 'drawing',
         'strokes': _copyStrokes(_strokes),
       };
-    } else {
-      final caption = _captionController.text.trim();
-      if (caption.isEmpty) {
-        _showMessage('Escribe lo que crees que representa el dibujo.');
-        return;
-      }
-      result = <String, Object?>{'kind': 'caption', 'text': caption};
     }
 
     final payload = <String, Object?>{
       'gameId': _gameId,
-      'step': _step,
+      'round': task['round'],
+      'bookId': task['bookId'],
       'result': result,
     };
+
+    setState(() {
+      _taskActive = false;
+      _submitted = true;
+    });
+
     if (widget.isHost) {
-      _recordAndAdvance('host', widget.playerName, payload);
+      _acceptSubmission(
+        playerId: widget.playerId,
+        playerName: widget.playerName,
+        data: Map<String, dynamic>.from(payload),
+      );
     } else {
       try {
         widget.client?.sendGameEvent('turn_submitted', payload);
-        setState(() {
-          _taskActive = false;
-          _submitted = true;
-        });
       } catch (error) {
+        setState(() {
+          _taskActive = true;
+          _submitted = false;
+        });
         _showMessage('No se pudo enviar el turno: $error');
       }
     }
   }
 
-  void _recordAndAdvance(
-    String playerId,
-    String playerName,
-    Map<String, dynamic> data,
-  ) {
-    final resultRaw = data['result'];
-    if (resultRaw is! Map) return;
-    final result = Map<String, dynamic>.from(resultRaw);
-    _history.add(<String, Object?>{
-      'step': _step,
+  void _acceptSubmission({
+    required String playerId,
+    required String playerName,
+    required Map<String, dynamic> data,
+  }) {
+    if (data['gameId'] != _gameId ||
+        (data['round'] as num?)?.toInt() != _round ||
+        !_turnOrder.any((player) => player['id'] == playerId) ||
+        _submittedPlayers.contains(playerId)) {
+      return;
+    }
+
+    final playerIndex = _turnOrder.indexWhere(
+      (player) => player['id'] == playerId,
+    );
+    final ownerIndex = _round == 0
+        ? playerIndex
+        : (playerIndex - _round) % _turnOrder.length;
+    final normalizedOwnerIndex = ownerIndex < 0
+        ? ownerIndex + _turnOrder.length
+        : ownerIndex;
+    final expectedBookId =
+        (_turnOrder[normalizedOwnerIndex]['id'] ?? '').toString();
+    final bookId = (data['bookId'] ?? '').toString();
+    if (bookId != expectedBookId) return;
+
+    final rawResult = data['result'];
+    if (rawResult is! Map) return;
+    final result = Map<String, dynamic>.from(rawResult);
+    final expectedMode = _round == 0
+        ? 'write'
+        : (_round.isOdd ? 'draw' : 'guess');
+    final expectedKind = expectedMode == 'write'
+        ? 'prompt'
+        : (expectedMode == 'draw' ? 'drawing' : 'caption');
+    if (result['kind'] != expectedKind) return;
+
+    final book = _books[bookId];
+    if (book == null) return;
+    _entriesOf(book).add(<String, Object?>{
+      'round': _round,
+      'playerId': playerId,
       'playerName': playerName,
       'kind': result['kind'],
       'text': result['text'],
       'strokes': result['strokes'],
     });
+    _submittedPlayers.add(playerId);
 
-    if (_step + 1 >= _maxTurns) {
-      final entries = _history
-          .map((item) => Map<String, Object?>.from(item))
-          .toList(growable: false);
-      widget.server?.broadcastHostEvent('chain_finished', {
-        'gameId': _gameId,
-        'entries': entries,
-      });
+    if (mounted && playerId == widget.playerId) {
       setState(() {
-        _finished = true;
         _taskActive = false;
         _submitted = true;
       });
+    }
+    _finishRoundIfReady();
+  }
+
+  void _markSkipped(String playerId, String playerName) {
+    if (_submittedPlayers.contains(playerId) || _turnOrder.isEmpty) return;
+    final playerIndex = _turnOrder.indexWhere(
+      (player) => player['id'] == playerId,
+    );
+    if (playerIndex < 0) return;
+    final ownerIndex = _round == 0
+        ? playerIndex
+        : (playerIndex - _round) % _turnOrder.length;
+    final normalizedOwnerIndex = ownerIndex < 0
+        ? ownerIndex + _turnOrder.length
+        : ownerIndex;
+    final bookId = (_turnOrder[normalizedOwnerIndex]['id'] ?? '').toString();
+    final book = _books[bookId];
+    if (book != null) {
+      _entriesOf(book).add(<String, Object?>{
+        'round': _round,
+        'playerId': playerId,
+        'playerName': playerName,
+        'kind': 'skipped',
+        'text': 'Jugador desconectado',
+      });
+    }
+    _submittedPlayers.add(playerId);
+  }
+
+  void _handleRosterChange(dynamic rawPlayers) {
+    if (rawPlayers is! List) return;
+    final connectedIds = rawPlayers
+        .whereType<Map>()
+        .map((player) => (player['id'] ?? '').toString())
+        .toSet();
+    for (final player in _turnOrder) {
+      final id = (player['id'] ?? '').toString();
+      if (!connectedIds.contains(id)) {
+        _markSkipped(id, (player['name'] ?? 'Jugador').toString());
+      }
+    }
+    _finishRoundIfReady();
+  }
+
+  void _finishRoundIfReady() {
+    if (!widget.isHost || _gameId == null ||
+        _submittedPlayers.length < _turnOrder.length) {
       return;
     }
+    if (_round >= _maxRounds) {
+      _finishGame();
+    } else {
+      _round++;
+      _assignRound();
+    }
+  }
 
-    if (_turnOrder.isEmpty) return;
-    final nextIndex = (_turnIndex + 1) % _turnOrder.length;
-    final nextMode = _mode == 'draw' ? 'guess' : 'draw';
-    final clue = result['kind'] == 'drawing'
-        ? result['strokes']
-        : result['text'];
-    _assignTurn(
-      index: nextIndex,
-      step: _step + 1,
-      mode: nextMode,
-      clue: clue,
-      previousPlayer: playerName,
-    );
+  void _finishGame() {
+    final books = _turnOrder.map((player) {
+      final id = (player['id'] ?? '').toString();
+      final book = _books[id] ?? <String, Object?>{
+        'ownerId': id,
+        'ownerName': player['name'] ?? 'Jugador',
+        'entries': <Map<String, Object?>>[],
+      };
+      return <String, Object?>{
+        'ownerId': id,
+        'ownerName': book['ownerName'] ?? player['name'] ?? 'Jugador',
+        'entries': _entriesOf(book)
+            .map((entry) => Map<String, Object?>.from(entry))
+            .toList(growable: false),
+      };
+    }).toList(growable: false);
+
+    widget.server?.broadcastHostEvent('chain_finished', {
+      'gameId': _gameId,
+      'books': books,
+    });
+    setState(() {
+      _finished = true;
+      _taskActive = false;
+      _submitted = true;
+      _myTask = null;
+    });
+  }
+
+  List<Map<String, Object?>> _entriesOf(Map<String, Object?> book) {
+    final raw = book['entries'];
+    if (raw is List<Map<String, Object?>>) return raw;
+    if (raw is List) {
+      final entries = raw.whereType<Map>()
+          .map((entry) => Map<String, Object?>.from(entry))
+          .toList(growable: true);
+      book['entries'] = entries;
+      return entries;
+    }
+    final entries = <Map<String, Object?>>[];
+    book['entries'] = entries;
+    return entries;
   }
 
   List<Map<String, Object?>> _copyStrokes(
@@ -364,8 +487,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
 
   List<Map<String, Object?>> _decodeStrokes(dynamic raw) {
     if (raw is! List) return const [];
-    return raw
-        .whereType<Map>()
+    return raw.whereType<Map>()
         .map((stroke) => Map<String, Object?>.from(stroke))
         .toList(growable: false);
   }
@@ -373,6 +495,23 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
   void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _resetGame() {
+    setState(() {
+      _gameId = null;
+      _round = 0;
+      _turnOrder = const [];
+      _books.clear();
+      _submittedPlayers.clear();
+      _myTask = null;
+      _taskActive = false;
+      _submitted = false;
+      _finished = false;
+      _strokes.clear();
+      _promptController.clear();
+      _captionController.clear();
+    });
   }
 
   @override
@@ -388,31 +527,8 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
   Widget build(BuildContext context) {
     if (_finished) return _buildReveal(context);
     if (_gameId == null) return _buildStartPanel(context);
-    if (!_taskActive || _submitted) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Teléfono descompuesto · turno ${_step + 1}/$_maxTurns',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'La cadena está en marcha. Cada dibujo o frase se entrega en privado al siguiente jugador.',
-              ),
-              const SizedBox(height: 8),
-              const LinearProgressIndicator(),
-              const SizedBox(height: 6),
-              const Text('Esperando tu próximo turno…'),
-            ],
-          ),
-        ),
-      );
-    }
-    return _buildTurnPanel(context);
+    if (_taskActive && !_submitted) return _buildTaskPanel(context);
+    return _buildWaitingPanel(context);
   }
 
   Widget _buildStartPanel(BuildContext context) => Card(
@@ -421,42 +537,84 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Teléfono descompuesto',
+              Text('Libros de Gartic Phone',
                   style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 6),
               Text(
                 widget.isHost
-                    ? 'Escribe la frase inicial. La aplicación alternará turnos privados de dibujo y descripción entre los jugadores y mostrará la cadena al final.'
-                    : 'Espera a que el anfitrión inicie una cadena de frases y dibujos.',
+                    ? 'Cada jugador escribirá una frase privada. Después, los libros circularán por la sala con turnos de dibujo y descripción. Al final se revelará la historia completa de cada libro.'
+                    : 'Espera a que el anfitrión inicie una partida. Cada jugador tendrá su propio libro.',
               ),
               if (widget.isHost) ...[
                 const SizedBox(height: 10),
-                TextField(
-                  controller: _promptController,
-                  maxLength: 150,
-                  onChanged: (_) => setState(() {}),
+                DropdownButtonFormField<int>(
+                  initialValue: _roundChoice,
                   decoration: const InputDecoration(
-                    labelText: 'Frase inicial',
-                    hintText: 'Ej.: Un pingüino conduciendo un cohete',
+                    labelText: 'Rondas de dibujo y descripción',
                     border: OutlineInputBorder(),
                   ),
-                ),
-                FilledButton.icon(
-                  onPressed: _busy || _promptController.text.trim().isEmpty
+                  items: const [2, 4, 6, 8, 10].map((value) =>
+                    DropdownMenuItem<int>(
+                      value: value,
+                      child: Text('$value rondas'),
+                    ),
+                  ).toList(growable: false),
+                  onChanged: _busy
                       ? null
-                      : _startChain,
-                  icon: const Icon(Icons.play_arrow),
-                  label: Text(_busy ? 'Iniciando…' : 'Iniciar cadena'),
+                      : (value) => setState(() => _roundChoice = value ?? 6),
                 ),
+                const SizedBox(height: 8),
+                Text('Jugadores en sala: ${widget.playerCount}'),
+                FilledButton.icon(
+                  onPressed: _busy || widget.playerCount < 2 ? null : _startGame,
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(_busy ? 'Iniciando…' : 'Iniciar partida'),
+                ),
+                if (widget.playerCount < 2)
+                  const Text('Conecta al menos a otro teléfono para comenzar.'),
               ],
             ],
           ),
         ),
       );
 
-  Widget _buildTurnPanel(BuildContext context) {
-    final isDraw = _mode == 'draw';
-    final clueDrawing = _clue is List;
+  Widget _buildWaitingPanel(BuildContext context) {
+    final mode = _myTask?['mode'] ?? 'turnos';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Partida en curso · ronda \$_round de \$_maxRounds',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _submitted
+                  ? 'Tu turno fue enviado. Los demás jugadores están terminando la ronda.'
+                  : 'Esperando tu turno privado…',
+            ),
+            Text('Actividad: $mode'),
+            const SizedBox(height: 10),
+            const LinearProgressIndicator(),
+            if (widget.isHost) ...[
+              const SizedBox(height: 8),
+              Text('Respuestas recibidas: ${_submittedPlayers.length}/${_turnOrder.length}'),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTaskPanel(BuildContext context) {
+    final task = _myTask!;
+    final mode = (task['mode'] ?? 'write').toString();
+    final isWrite = mode == 'write';
+    final isDraw = mode == 'draw';
+    final clueIsDrawing = task['clue'] is List;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -464,15 +622,30 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Tu turno · ${isDraw ? 'DIBUJAR' : 'DESCRIBIR'}',
+              isWrite
+                  ? 'Tu frase inicial'
+                  : (isDraw ? 'Tu turno · DIBUJAR' : 'Tu turno · DESCRIBIR'),
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            Text(
-              'Turno ${_step + 1} de $_maxTurns · Anterior: $_previousPlayer',
-            ),
+            Text('Libro de: ${task['bookOwnerName'] ?? 'Jugador'}'),
+            Text('Ronda \$_round de \$_maxRounds · Anterior: ${task['previousPlayer'] ?? '—'}'),
             const SizedBox(height: 10),
-            if (isDraw) ...[
-              const Text('Dibuja exactamente lo que dice la frase:'),
+            if (isWrite) ...[
+              const Text('Escribe una frase original para iniciar tu libro:'),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _promptController,
+                maxLength: 180,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Frase inicial',
+                  hintText: 'Ej.: Un pingüino conduciendo un cohete',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ] else if (isDraw) ...[
+              const Text('Dibuja lo que representa la frase recibida:'),
               const SizedBox(height: 8),
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -482,7 +655,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Text(
-                    _clue?.toString() ?? '',
+                    task['clue']?.toString() ?? '',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
@@ -514,7 +687,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
             ] else ...[
               const Text('Mira el dibujo y escribe qué crees que representa:'),
               const SizedBox(height: 8),
-              if (clueDrawing)
+              if (clueIsDrawing)
                 AspectRatio(
                   aspectRatio: 1.45,
                   child: DecoratedBox(
@@ -524,21 +697,21 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: CustomPaint(
-                      painter: _DrawingPainter(_decodeStrokes(_clue)),
+                      painter: _DrawingPainter(_decodeStrokes(task['clue'])),
                       child: const SizedBox.expand(),
                     ),
                   ),
                 )
               else
-                const Text('No se recibió el dibujo de este turno.'),
+                const Text('El dibujo de este turno no llegó correctamente.'),
               const SizedBox(height: 10),
               TextField(
                 controller: _captionController,
-                maxLength: 150,
+                maxLength: 180,
                 minLines: 2,
                 maxLines: 4,
                 decoration: const InputDecoration(
-                  labelText: 'Tu descripción',
+                  labelText: '¿Qué crees que representa?',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -560,58 +733,69 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('¡Cadena completa!',
+              Text('¡Todos los libros están completos!',
                   style: Theme.of(context).textTheme.headlineSmall),
-              const Text('Así fue cambiando la frase entre dibujos y descripciones:'),
+              const Text('Revelación final: cada libro, desde su frase inicial hasta el último dibujo o descripción.'),
               const SizedBox(height: 12),
-              ..._history.map((entry) {
-                final isDrawing = entry['kind'] == 'drawing';
-                final turn = ((entry['step'] as num?)?.toInt() ?? -1) + 1;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        (entry['kind'] == 'prompt'
-                            ? 'Frase inicial'
-                            : 'Turno $turn · ${entry['playerName'] ?? 'Jugador'} · ${isDrawing ? 'Dibujo' : 'Descripción'}'),
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 5),
-                      if (isDrawing)
-                        AspectRatio(
-                          aspectRatio: 1.45,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              border: Border.all(color: Colors.black12),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: CustomPaint(
-                              painter: _DrawingPainter(
-                                _decodeStrokes(entry['strokes']),
-                              ),
-                              child: const SizedBox.expand(),
-                            ),
-                          ),
-                        )
-                      else
-                        Text((entry['text'] ?? '').toString()),
-                    ],
+              ..._turnOrder.map((player) {
+                final id = (player['id'] ?? '').toString();
+                final book = _books[id];
+                if (book == null) return const SizedBox.shrink();
+                final entries = _entriesOf(book);
+                return Card(
+                  child: ExpansionTile(
+                    initiallyExpanded: true,
+                    title: Text('Libro de ${book['ownerName'] ?? 'Jugador'}'),
+                    subtitle: Text('${entries.length} aportaciones'),
+                    children: entries.map((entry) {
+                      final kind = entry['kind'];
+                      final isDrawing = kind == 'drawing';
+                      final isSkipped = kind == 'skipped';
+                      final round = (entry['round'] as num?)?.toInt() ?? 0;
+                      final title = kind == 'prompt'
+                          ? 'Frase inicial'
+                          : (isDrawing
+                              ? 'Ronda $round · Dibujo'
+                              : (isSkipped
+                                  ? 'Turno omitido'
+                                  : 'Ronda $round · Descripción'));
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('\$title · ${entry['playerName'] ?? 'Jugador'}',
+                                style: Theme.of(context).textTheme.titleSmall),
+                            const SizedBox(height: 5),
+                            if (isDrawing)
+                              AspectRatio(
+                                aspectRatio: 1.45,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    border: Border.all(color: Colors.black12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: CustomPaint(
+                                    painter: _DrawingPainter(
+                                      _decodeStrokes(entry['strokes']),
+                                    ),
+                                    child: const SizedBox.expand(),
+                                  ),
+                                ),
+                              )
+                            else
+                              Text((entry['text'] ?? '').toString()),
+                          ],
+                        ),
+                      );
+                    }).toList(growable: false),
                   ),
                 );
               }),
               if (widget.isHost)
                 FilledButton(
-                  onPressed: () => setState(() {
-                    _gameId = null;
-                    _finished = false;
-                    _taskActive = false;
-                    _submitted = false;
-                    _history.clear();
-                    _promptController.clear();
-                  }),
+                  onPressed: _resetGame,
                   child: const Text('Nueva partida'),
                 ),
             ],
