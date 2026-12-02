@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-SOURCE="\${1:-input/Gartic Phone.apks.zip}"
-DEST="\${2:-local-lan/demo_flutter/assets/original}"
+SOURCE="${1:-input/Gartic Phone.apks.zip}"
+DEST="${2:-local-lan/demo_flutter/assets/original}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -14,13 +14,13 @@ fi
 mapfile -t APK_ENTRIES < <(
   unzip -Z1 "$SOURCE" | grep -Ei '(^|/)[^/]+\.apk$' || true
 )
-if [[ \${#APK_ENTRIES[@]} -eq 0 ]]; then
+if [[ ${#APK_ENTRIES[@]} -eq 0 ]]; then
   echo "ERROR: no APK entries found inside $SOURCE" >&2
   exit 3
 fi
 
 FOUND_APK=""
-for entry in "\${APK_ENTRIES[@]}"; do
+for entry in "${APK_ENTRIES[@]}"; do
   candidate="$TMP/candidate.apk"
   unzip -p "$SOURCE" "$entry" > "$candidate" || continue
   if [[ -s "$candidate" ]] && unzip -Z1 "$candidate" 2>/dev/null |
@@ -34,7 +34,7 @@ done
 if [[ -z "$FOUND_APK" ]]; then
   echo "ERROR: no APK with Flutter application assets was found." >&2
   printf 'APK entries inspected:\n' >&2
-  printf '  %s\n' "\${APK_ENTRIES[@]}" >&2
+  printf '  %s\n' "${APK_ENTRIES[@]}" >&2
   exit 4
 fi
 
@@ -45,12 +45,12 @@ mapfile -t FLUTTER_ENTRIES < <(
   unzip -Z1 "$TMP/base.apk" |
     grep -E '^assets/flutter_assets/(assets|fonts|shaders|packages)/|^assets/flutter_assets/FontManifest\.json$' || true
 )
-if [[ \${#FLUTTER_ENTRIES[@]} -eq 0 ]]; then
+if [[ ${#FLUTTER_ENTRIES[@]} -eq 0 ]]; then
   echo "ERROR: no Flutter assets, fonts, shaders or package assets found." >&2
   exit 5
 fi
 
-unzip -q "$TMP/base.apk" "\${FLUTTER_ENTRIES[@]}" -d "$TMP/extracted"
+unzip -q "$TMP/base.apk" "${FLUTTER_ENTRIES[@]}" -d "$TMP/extracted"
 FLUTTER_ROOT="$TMP/extracted/assets/flutter_assets"
 
 if [[ -d "$FLUTTER_ROOT/assets" ]]; then
