@@ -46,14 +46,14 @@ All phones must be on the same local subnet. Some Wi-Fi routers enable client is
 - [x] Implement local host/client WebSocket transport with direct IP.
 - [x] Add a Flutter host/join screen, player list and local chat.
 - [x] Add a local touch drawing canvas with undo/clear and size-bounded stroke payloads.
-- [x] Add a first alternating telephone chain: private phrase/drawing turns, text guesses, sequential handoff, and final reveal. This is a reconstructed first mode, not the full original mode set.
+- [x] Reconstruct the parallel-book structure: every player starts a book, books rotate privately in parallel, and each book receives alternating drawings/descriptions before the final reveal.
 - [x] Add eight LAN tests for IP joining, roster presence, host/guest events, private turn delivery, secret-submission isolation, ready status, PIN rejection and rejecting public/DNS destinations.
 - [x] Add CI workflows for Dart tests and ARMv7/ARM64 demo APK builds.
 - [x] Pass static analysis and all eight local networking integration tests, including private turn routing and preventing secret submission leaks.
 - [x] Configure the release workflow to generate only one universal APK containing both `armeabi-v7a` and `arm64-v8a` native libraries.
-- [ ] Complete the latest universal build, verify both ABI folders inside it and publish the current artifact.
+- [ ] Complete the current universal build after the parallel-book reconstruction; verify both ABI folders and all recovered original resources before publishing.
 - [ ] Test two physical Android phones on a hotspot with mobile data disabled.
-- [x] Add a local game UI with private alternating draw/guess turns and end-of-chain reveal.
+- [x] Add a local game UI with private per-player books, simultaneous phrase-writing, private book rotation, alternating draw/guess turns, and a final reveal of all books.
 - [ ] Recover and implement the complete original Gartic Phone round set, multi-book rotation, original game UI, and all drawing/guess payload formats.
 - [ ] Replace the original AOT-only UI/logic with the rebuilt source and create the complete local-only APK.
 
