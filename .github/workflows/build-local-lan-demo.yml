@@ -33,6 +33,9 @@ jobs:
           flutter create --platforms=android --org com.garticphone --project-name gartic_phone_lan_demo . --no-pub
           cp /tmp/lan-pubspec.yaml pubspec.yaml
           cp /tmp/lan-main.dart lib/main.dart
+          # flutter create generates a template test for a different MyApp.
+          # The LAN prototype has its own integration tests in the pure Dart package.
+          rm -f test/widget_test.dart
 
       - name: Restore original Gartic Phone graphics, sounds and translations
         run: bash tools/extract-flutter-assets.sh "input/Gartic Phone.apks.zip" "local-lan/demo_flutter/assets/original"
