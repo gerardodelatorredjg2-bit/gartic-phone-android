@@ -180,6 +180,13 @@ class LocalRoomServer {
               _send(socket, {'type': 'error', 'code': 'invalid_event'});
               break;
             }
+            // Guests may submit only their own turn result. Room creation,
+            // private assignment and game completion are host-authoritative.
+            if (eventName != 'turn_submitted' &&
+                eventName != 'drawing_submitted') {
+              _send(socket, {'type': 'error', 'code': 'host_event_forbidden'});
+              break;
+            }
             final event = <String, Object?>{
               'type': 'game_event',
               'event': eventName,
