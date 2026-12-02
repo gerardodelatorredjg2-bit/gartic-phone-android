@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "local-lan/**"
+      - "tools/extract-flutter-assets.sh"
       - ".github/workflows/build-local-lan-demo.yml"
   workflow_dispatch:
 
