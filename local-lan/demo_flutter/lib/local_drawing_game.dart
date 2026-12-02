@@ -855,9 +855,9 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
                 maxLength: 180,
                 minLines: 2,
                 maxLines: 4,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: isStory ? 'Continúa la historia' : '¿Qué crees que representa?',
-                  border: OutlineInputBorder(),
+                  border: const OutlineInputBorder(),
                 ),
               ),
             ],
