@@ -63,6 +63,27 @@ void main() {
       await sub.cancel();
     });
 
+
+    test('guest drawing events are delivered to the host UI', () async {
+      final received = Completer<Map<String, Object?>>();
+      final sub = server.events.listen((event) {
+        if (event['type'] == 'game_event') received.complete(event);
+      });
+      await client.connect(
+        hostIp: '127.0.0.1',
+        playerName: 'Invitado',
+        pin: '2468',
+        port: port,
+      );
+      await client.events.firstWhere((event) => event['type'] == 'joined');
+      client.sendGameEvent('drawing_submitted', {'strokes': 3});
+      final event = await received.future.timeout(const Duration(seconds: 3));
+      expect(event['from'], 'p1');
+      expect(event['event'], 'drawing_submitted');
+      expect(event['payload'], {'strokes': 3});
+      await sub.cancel();
+    });
+
     test('wrong PIN is rejected', () async {
       final failed = Completer<Map<String, dynamic>>();
       final sub = client.events.listen((event) {
