@@ -34,11 +34,11 @@ jobs:
           cp /tmp/lan-pubspec.yaml pubspec.yaml
           cp /tmp/lan-main.dart lib/main.dart
           cat > analysis_options.yaml <<'YAML'
-include: package:flutter_lints/flutter.yaml
-analyzer:
-  errors:
-    deprecated_member_use: ignore
-YAML
+          include: package:flutter_lints/flutter.yaml
+          analyzer:
+            errors:
+              deprecated_member_use: ignore
+          YAML
           # flutter create generates a template test for a different MyApp.
           # The LAN prototype has its own integration tests in the pure Dart package.
           rm -f test/widget_test.dart
