@@ -88,6 +88,106 @@ void main() {
 
 
 
+    test('host can deliver a private turn to exactly one guest', () async {
+      final second = LocalRoomClient();
+      addTearDown(second.dispose);
+      final firstJoined = client.events.firstWhere((event) => event['type'] == 'joined');
+      await client.connect(
+        hostIp: '127.0.0.1',
+        playerName: 'Jugador uno',
+        pin: '2468',
+        port: port,
+      );
+      await firstJoined;
+
+      final secondJoined = second.events.firstWhere((event) => event['type'] == 'joined');
+      await second.connect(
+        hostIp: '127.0.0.1',
+        playerName: 'Jugador dos',
+        pin: '2468',
+        port: port,
+      );
+      await secondJoined;
+
+      final privateTurn = Completer<Map<String, dynamic>>();
+      var leakedToSecond = false;
+      final firstSub = client.events.listen((event) {
+        if (event['type'] == 'game_event' &&
+            event['event'] == 'turn_assigned' &&
+            !privateTurn.isCompleted) {
+          privateTurn.complete(event);
+        }
+      });
+      final secondSub = second.events.listen((event) {
+        if (event['type'] == 'game_event' && event['event'] == 'turn_assigned') {
+          leakedToSecond = true;
+        }
+      });
+
+      server.sendHostEventToPlayer('p1', 'turn_assigned', {
+        'step': 0,
+        'mode': 'draw',
+        'clue': 'Solo para el jugador uno',
+      });
+      final event = await privateTurn.future.timeout(const Duration(seconds: 3));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+
+      expect(event['payload']['clue'], 'Solo para el jugador uno');
+      expect(leakedToSecond, isFalse);
+      await firstSub.cancel();
+      await secondSub.cancel();
+    });
+
+    test('private turn submissions reach the host but not other guests', () async {
+      final second = LocalRoomClient();
+      addTearDown(second.dispose);
+      final firstJoined = client.events.firstWhere((event) => event['type'] == 'joined');
+      await client.connect(
+        hostIp: '127.0.0.1',
+        playerName: 'Jugador uno',
+        pin: '2468',
+        port: port,
+      );
+      await firstJoined;
+      final secondJoined = second.events.firstWhere((event) => event['type'] == 'joined');
+      await second.connect(
+        hostIp: '127.0.0.1',
+        playerName: 'Jugador dos',
+        pin: '2468',
+        port: port,
+      );
+      await secondJoined;
+
+      final hostReceived = Completer<Map<String, Object?>>();
+      var leakedToSecond = false;
+      final hostSub = server.events.listen((event) {
+        if (event['type'] == 'game_event' &&
+            event['event'] == 'turn_submitted' &&
+            !hostReceived.isCompleted) {
+          hostReceived.complete(event);
+        }
+      });
+      final secondSub = second.events.listen((event) {
+        if (event['type'] == 'game_event' && event['event'] == 'turn_submitted') {
+          leakedToSecond = true;
+        }
+      });
+
+      client.sendGameEvent('turn_submitted', {
+        'gameId': 'test-game',
+        'step': 1,
+        'result': {'kind': 'caption', 'text': 'respuesta secreta'},
+      });
+      final event = await hostReceived.future.timeout(const Duration(seconds: 3));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+
+      expect(event['from'], 'p1');
+      expect(event['payload']['result']['text'], 'respuesta secreta');
+      expect(leakedToSecond, isFalse);
+      await hostSub.cancel();
+      await secondSub.cancel();
+    });
+
     test('ready status updates the room roster without Internet', () async {
       final readyState = Completer<Map<String, Object?>>();
       final sub = server.events.listen((event) {
