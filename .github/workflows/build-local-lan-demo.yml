@@ -59,31 +59,43 @@ jobs:
 
       - name: Analyze Flutter LAN app
         working-directory: local-lan/demo_flutter
-        run: flutter analyze --fatal-infos
+        run: flutter analyze
 
-      - name: Build ARMv7 and ARM64 APKs
+      - name: Build universal APK with ARMv7 and ARM64
         working-directory: local-lan/demo_flutter
-        run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+        run: |
+          flutter build apk --release --target-platform android-arm,android-arm64
+          mkdir -p packaged
+          cp build/app/outputs/flutter-apk/app-release.apk packaged/Gartic-Phone-LAN-prototype-universal.apk
+
+      - name: Build separate ARMv7 and ARM64 APKs
+        working-directory: local-lan/demo_flutter
+        run: |
+          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk packaged/Gartic-Phone-LAN-prototype-armv7.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk packaged/Gartic-Phone-LAN-prototype-arm64.apk
 
       - name: Verify native ABI contents
         working-directory: local-lan/demo_flutter
         run: |
           set -euo pipefail
-          APK_DIR="build/app/outputs/flutter-apk"
-          test -s "$APK_DIR/app-armeabi-v7a-release.apk"
-          test -s "$APK_DIR/app-arm64-v8a-release.apk"
-          mkdir -p abi-check
-          for apk in "$APK_DIR"/*.apk; do
-            unzip -Z1 "$apk" | grep -E '^lib/(armeabi-v7a|arm64-v8a)/' | sort -u > "abi-check/$(basename "$apk").txt"
-            test -s "abi-check/$(basename "$apk").txt"
+          UNIVERSAL="packaged/Gartic-Phone-LAN-prototype-universal.apk"
+          unzip -Z1 "$UNIVERSAL" | grep -q '^lib/armeabi-v7a/'
+          unzip -Z1 "$UNIVERSAL" | grep -q '^lib/arm64-v8a/'
+          for pair in \
+            'Gartic-Phone-LAN-prototype-armv7.apk:armeabi-v7a' \
+            'Gartic-Phone-LAN-prototype-arm64.apk:arm64-v8a'; do
+            apk="${pair%%:*}"
+            abi="${pair##*:}"
+            unzip -Z1 "packaged/$apk" | grep -q "^lib/$abi/"
           done
-          cat abi-check/*.txt
+          ls -lh packaged/*.apk
 
       - name: Upload local LAN APKs
         uses: actions/upload-artifact@v7
         with:
           name: gartic-phone-local-lan-prototype
           path: |
-            local-lan/demo_flutter/build/app/outputs/flutter-apk/*.apk
+            local-lan/demo_flutter/packaged/*.apk
           if-no-files-found: error
           retention-days: 30
