@@ -44,7 +44,7 @@ echo "Using Flutter asset APK entry: $FOUND_APK"
 mkdir -p "$TMP/extracted" "$DEST"
 mapfile -t FLUTTER_ENTRIES < <(
   unzip -Z1 "$TMP/base.apk" |
-    grep -E '^assets/flutter_assets/(assets|fonts|shaders)/|^assets/flutter_assets/FontManifest\\.jsonif [[ "$FILE_COUNT" -eq 0 ]]; then
+    grep -E '^assets/flutter_assets/(assets|fonts|shaders|packages)/|^assets/flutter_assets/FontManifest\\.jsonif [[ "$FILE_COUNT" -eq 0 ]]; then
   echo "ERROR: asset extraction produced no files." >&2
   exit 5
 fi
@@ -69,7 +69,7 @@ FLUTTER_ROOT="$TMP/extracted/assets/flutter_assets"
 if [[ -d "$FLUTTER_ROOT/assets" ]]; then
   cp -R "$FLUTTER_ROOT/assets/." "$DEST/"
 fi
-for folder in fonts shaders; do
+for folder in fonts shaders packages; do
   if [[ -d "$FLUTTER_ROOT/$folder" ]]; then
     mkdir -p "$DEST/$folder"
     cp -R "$FLUTTER_ROOT/$folder/." "$DEST/$folder/"
