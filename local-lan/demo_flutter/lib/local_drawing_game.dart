@@ -764,7 +764,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('\$title · ${entry['playerName'] ?? 'Jugador'}',
+                            Text('$title · ${entry['playerName'] ?? 'Jugador'}',
                                 style: Theme.of(context).textTheme.titleSmall),
                             const SizedBox(height: 5),
                             if (isDrawing)
