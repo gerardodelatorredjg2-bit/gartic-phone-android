@@ -53,7 +53,7 @@ The app therefore includes a server-discovery request and a Socket.IO transport 
 
 There are also drawing-engine modules that can perform operations on the device, such as raster processing, flood fill, stroke encoding and playback. This is a credible foundation for a local drawing/replay mode.
 
-The snapshot also contains a `gameSolo` identifier and the bundled `solo.svg` game illustration. **Neither item proves that the mode works offline.** The Dart reconstruction must show whether solo mode bypasses matchmaking and the Socket.IO service before any offline claim can be made.
+The snapshot contains a `gameSolo` identifier and the bundled `solo.svg` illustration. The recovered Spanish and English lobby dictionaries describe this mode as creating an animation in five frames and say it can be played alone or with friends. This confirms a solo-oriented game mode exists in the app, but **does not prove that it works offline**: playing alone may still create a server-hosted room. The Dart reconstruction must show whether this mode bypasses matchmaking and the Socket.IO service before any offline claim can be made.
 
 A LAN or offline mode will require changes to the reconstructed game/session and transport logic. Merely changing the manifest, adding files, or keeping the existing `solo.svg` cannot remove the server dependency.
 
