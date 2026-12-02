@@ -1,0 +1,39 @@
+name: Test local Wi-Fi and hotspot multiplayer
+
+on:
+  push:
+    paths:
+      - "local-lan/**"
+      - ".github/workflows/test-local-lan.yml"
+  pull_request:
+    paths:
+      - "local-lan/**"
+      - ".github/workflows/test-local-lan.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Dart
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+
+      - name: Resolve dependencies
+        working-directory: local-lan
+        run: dart pub get
+
+      - name: Static analysis
+        working-directory: local-lan
+        run: dart analyze --fatal-infos
+
+      - name: Run offline LAN integration tests
+        working-directory: local-lan
+        run: dart test --reporter expanded
