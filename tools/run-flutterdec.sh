@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Recover readable Dart-like pseudocode from Flutter's ARM64 AOT snapshot.
+# Recover readable Dart-like source reconstruction from Flutter's ARM64 AOT snapshot.
 # This is an analysis step only; it does not rebuild or translate the APK.
 set -u
 
@@ -44,13 +44,13 @@ if [[ -n "$SNAPSHOT_HASH" ]]; then
 fi
 
 DECOMPILE_STATUS=0
-"${CLI[@]}" decompile "$LIBAPP" -o "$OUT/pseudocode" > "$OUT/decompile.log" 2>&1 || DECOMPILE_STATUS=$?
+"${CLI[@]}" decompile "$LIBAPP" -o "$OUT" > "$OUT/decompile.log" 2>&1 || DECOMPILE_STATUS=$?
 
-DART_FILES="$(find "$OUT/pseudocode" -type f -name '*.dart' 2>/dev/null | wc -l | tr -d ' ')"
+DART_FILES="$(find "$OUT/lib" "$OUT/packages" "$OUT/sdk" -type f -name '*.dart' 2>/dev/null | wc -l | tr -d ' ')"
 REPORT_FOUND="no"
 QUALITY_FOUND="no"
-[[ -s "$OUT/pseudocode/report.json" ]] && REPORT_FOUND="yes"
-[[ -s "$OUT/pseudocode/quality.json" ]] && QUALITY_FOUND="yes"
+[[ -s "$OUT/report.json" ]] && REPORT_FOUND="yes"
+[[ -s "$OUT/quality.json" ]] && QUALITY_FOUND="yes"
 
 {
   echo "Flutter AOT analysis via flutterdec"
@@ -68,7 +68,7 @@ cat > "$OUT/README-analysis.md" <<EOF
 
 Tool: https://github.com/caverav/flutterdec
 
-This produces best-effort Dart-like pseudocode from the compiled ARM64 snapshot. It is not the original Flutter source and it does not translate ARM64 native code into ARMv7.
+This produces best-effort Dart-like source reconstruction from the compiled ARM64 snapshot. It is not the original Flutter source and it does not translate ARM64 native code into ARMv7.
 
 - Snapshot hash: ${SNAPSHOT_HASH:-unavailable}
 - Adapter: $ADAPTER_STATUS
