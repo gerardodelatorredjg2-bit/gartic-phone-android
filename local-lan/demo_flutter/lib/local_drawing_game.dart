@@ -360,8 +360,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Teléfono descompuesto · turno ' +
-                    (_step + 1).toString() + '/' + _maxTurns.toString(),
+                'Teléfono descompuesto · turno ${_step + 1}/$_maxTurns',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
@@ -429,12 +428,11 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Tu turno · ' + (isDraw ? 'DIBUJAR' : 'DESCRIBIR'),
+              'Tu turno · ${isDraw ? 'DIBUJAR' : 'DESCRIBIR'}',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             Text(
-              'Turno ' + (_step + 1).toString() + ' de ' +
-                  _maxTurns.toString() + ' · Anterior: ' + _previousPlayer,
+              'Turno ${_step + 1} de $_maxTurns · Anterior: $_previousPlayer',
             ),
             const SizedBox(height: 10),
             if (isDraw) ...[
@@ -539,10 +537,9 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        (entry['kind'] == 'prompt' ? 'Frase inicial' :
-                            'Turno ' + turn.toString() + ' · ' +
-                            (entry['playerName'] ?? 'Jugador').toString() +
-                            ' · ' + (isDrawing ? 'Dibujo' : 'Descripción')),
+                        (entry['kind'] == 'prompt'
+                            ? 'Frase inicial'
+                            : 'Turno $turn · ${entry['playerName'] ?? 'Jugador'} · ${isDrawing ? 'Dibujo' : 'Descripción'}'),
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       const SizedBox(height: 5),
