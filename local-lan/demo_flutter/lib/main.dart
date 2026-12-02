@@ -206,7 +206,7 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
     if (text.isEmpty) return;
     try {
       if (_hosting) {
-        _server?.broadcastHostEvent('chat', {'text': text});
+        _server?.broadcastHostChat(text);
         _addActivity('Tú: $text');
       } else {
         _client?.sendChat(text);
