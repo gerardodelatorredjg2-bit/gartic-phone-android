@@ -678,7 +678,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Partida en curso · ronda \$_round de \$_maxRounds',
+              'Partida en curso · ronda $_round de $_maxRounds',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
@@ -722,7 +722,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             Text('Libro de: ${task['bookOwnerName'] ?? 'Jugador'}'),
-            Text('Ronda \$_round de \$_maxRounds · Anterior: ${task['previousPlayer'] ?? '—'}'),
+            Text('Ronda $_round de $_maxRounds · Anterior: ${task['previousPlayer'] ?? '—'}'),
             const SizedBox(height: 10),
             if (isWrite) ...[
               const Text('Escribe una frase original para iniciar tu libro:'),
