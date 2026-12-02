@@ -10,7 +10,22 @@ class LocalRoomClient {
       StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<Map<String, dynamic>> get events => _events.stream;
+  bool _disposed = false;
+
   bool get isConnected => _socket?.readyState == WebSocket.open;
+
+  void _emit(Map<String, dynamic> event) {
+    if (!_events.isClosed) _events.add(event);
+  }
+
+  static bool _isLocalIpv4(InternetAddress address) {
+    if (address.type != InternetAddressType.IPv4) return false;
+    final p = address.address.split('.').map(int.tryParse).toList();
+    if (p.length != 4 || p.any((v) => v == null)) return false;
+    final a = p[0]!;
+    final b = p[1]!;
+    return a == 127 || a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168);
+  }
 
   Future<void> connect({
     required String hostIp,
@@ -23,7 +38,7 @@ class LocalRoomClient {
       throw StateError('Already connected to a local room');
     }
     final parsed = InternetAddress.tryParse(hostIp.trim());
-    if (parsed == null || parsed.type != InternetAddressType.IPv4) {
+    if (parsed == null || !_isLocalIpv4(parsed)) {
       throw const FormatException('Escribe una IP IPv4, por ejemplo 192.168.43.1');
     }
     if (port < 1 || port > 65535) {
@@ -47,19 +62,19 @@ class LocalRoomClient {
         if (raw is String) {
           try {
             final decoded = jsonDecode(raw);
-            if (decoded is Map<String, dynamic>) _events.add(decoded);
+            if (decoded is Map<String, dynamic>) _emit(decoded);
           } on FormatException {
-            _events.add({'type': 'error', 'code': 'invalid_server_message'});
+            _emit({'type': 'error', 'code': 'invalid_server_message'});
           }
         }
       },
       onDone: () {
         _socket = null;
-        _events.add({'type': 'disconnected'});
+        _emit({'type': 'disconnected'});
       },
       onError: (Object error, StackTrace stack) {
         _socket = null;
-        _events.add({'type': 'connection_error', 'message': error.toString()});
+        _emit({'type': 'connection_error', 'message': error.toString()});
       },
       cancelOnError: true,
     );
@@ -98,6 +113,8 @@ class LocalRoomClient {
   }
 
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     await disconnect();
     await _events.close();
   }
