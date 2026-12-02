@@ -29,7 +29,7 @@ jobs:
         run: |
           cp pubspec.yaml /tmp/lan-pubspec.yaml
           cp lib/main.dart /tmp/lan-main.dart
-          flutter create --platforms=android --org com.garticphone --project-name gartic_phone_lan_demo .
+          flutter create --platforms=android --org com.garticphone --project-name gartic_phone_lan_demo . --no-pub
           cp /tmp/lan-pubspec.yaml pubspec.yaml
           cp /tmp/lan-main.dart lib/main.dart
 
