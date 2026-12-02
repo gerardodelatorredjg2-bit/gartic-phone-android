@@ -13,7 +13,7 @@ if [[ -z "$SOURCE" || ! -s "$SOURCE" ]]; then
   exit 2
 fi
 unzip -tq "$SOURCE"
-if ! unzip -Z1 "$SOURCE" | grep -qiE '\\.apk$'; then
+if ! unzip -Z1 "$SOURCE" | grep -qiE '[.]apk$'; then
   echo "ERROR: no APK splits found in $SOURCE" >&2
   exit 3
 fi
