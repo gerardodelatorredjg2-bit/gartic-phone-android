@@ -1,0 +1,8 @@
+name: gartic_phone_local_lan
+description: Offline local Wi-Fi and hotspot multiplayer transport for Gartic Phone reconstruction.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+dev_dependencies:
+  test: ^1.25.0
