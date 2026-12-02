@@ -6,6 +6,7 @@ on:
       - "input/Gartic Phone.apks.zip"
       - "tools/reverse-flutter-aot.sh"
       - ".github/workflows/reverse-flutter-aot.yml"
+      - ".github/workflows/reverse-flutter-aot.yml"
   workflow_dispatch:
 
 permissions:
@@ -53,6 +54,37 @@ jobs:
           g++ --version
           python tools/blutter/blutter.py build/original/arm64 build/blutter-output --rebuild
 
+      - name: Install Nix for flutterdec
+        uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Recover Dart-like pseudocode and structured AOT report
+        run: |
+          set +e
+          mkdir -p build/flutterdec
+          nix run github:caverav/flutterdec -- info build/original/arm64/libapp.so --json > build/flutterdec/info.json 2> build/flutterdec/info.log
+          INFO_STATUS=$?
+          SNAPSHOT_HASH="$(python3 - build/flutterdec/info.json <<'PY'
+          import json, sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as source:
+                  print(json.load(source).get("snapshot_hash", ""))
+          except Exception:
+              print("")
+          PY
+          )"
+          echo "info_exit_code: $INFO_STATUS" > build/flutterdec/status.txt
+          echo "snapshot_hash: ${SNAPSHOT_HASH:-unavailable}" >> build/flutterdec/status.txt
+          if [ -n "$SNAPSHOT_HASH" ]; then
+            nix run github:caverav/flutterdec -- adapter install --dart-hash "$SNAPSHOT_HASH" > build/flutterdec/adapter.log 2>&1
+            echo "adapter_exit_code: $?" >> build/flutterdec/status.txt
+          fi
+          nix run github:caverav/flutterdec -- decompile build/original/arm64/libapp.so -o build/flutterdec/output --emit-asm --emit-ir > build/flutterdec/decompile.log 2>&1
+          echo "decompile_exit_code: $?" >> build/flutterdec/status.txt
+          find build/flutterdec/output -type f -name '*.dart' 2>/dev/null | wc -l | awk '{print "dart_like_files: " $1}' >> build/flutterdec/status.txt
+          exit 0
+
       - name: Preserve reverse-engineering report
         if: always()
         run: |
@@ -68,6 +100,7 @@ jobs:
             find build/blutter-output -maxdepth 4 -type f 2>/dev/null | sort | head -500
           } > build/reverse-report/README.md
           cp -R build/blutter-output build/reverse-report/blutter-output 2>/dev/null || true
+          cp -R build/flutterdec build/reverse-report/flutterdec 2>/dev/null || true
           cp build/original/arm64/*.so build/reverse-report/ 2>/dev/null || true
 
       - name: Upload AOT analysis
