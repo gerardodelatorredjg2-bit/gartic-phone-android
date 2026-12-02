@@ -46,14 +46,15 @@ All phones must be on the same local subnet. Some Wi-Fi routers enable client is
 - [x] Implement local host/client WebSocket transport with direct IP.
 - [x] Add a Flutter host/join screen, player list and local chat.
 - [x] Add a local touch drawing canvas with undo/clear and size-bounded stroke payloads.
-- [x] Reconstruct the parallel-book structure: every player starts a book, books rotate privately in parallel, and each book receives alternating drawings/descriptions before the final reveal.
-- [x] Add eight LAN tests for IP joining, roster presence, host/guest events, private turn delivery, secret-submission isolation, ready status, PIN rejection and rejecting public/DNS destinations.
+- [x] Reconstruct the parallel-book structure: each player starts a book (or all draw the same shared prompt), books rotate privately in parallel, and the final reveal shows every book.
+- [x] Reconstruct seven task-flow presets found in the original lobby: normal, draw-first, only-draw, only-write/story, write-start/end, write-start, write-end, plus same-prompt.
+- [x] Add nine LAN tests for IP joining, roster presence, host/guest events, private turn delivery, secret-submission isolation, guest spoofing prevention, ready status, PIN rejection and rejecting public/DNS destinations.
 - [x] Add CI workflows for Dart tests and ARMv7/ARM64 demo APK builds.
-- [x] Pass static analysis and all eight local networking integration tests, including private turn routing and preventing secret submission leaks.
+- [x] Pass static analysis on the parallel-book build and all nine local networking tests, including private routing and rejecting forged host-control events.
 - [x] Configure the release workflow to generate only one universal APK containing both `armeabi-v7a` and `arm64-v8a` native libraries.
-- [ ] Complete the current universal build after the parallel-book reconstruction; verify both ABI folders and all recovered original resources before publishing.
+- [ ] Complete the current universal build after task-flow and guest-authority changes; verify both ABI folders, original resources and typefaces before publishing.
 - [ ] Test two physical Android phones on a hotspot with mobile data disabled.
-- [x] Add a local game UI with private per-player books, simultaneous phrase-writing, private book rotation, alternating draw/guess turns, and a final reveal of all books.
+- [x] Add a local game UI with private per-player books, configurable task flow, simultaneous phrase-writing where applicable, private book rotation, draw/guess/story turns, and final reveal of all books.
 - [ ] Recover and implement the complete original Gartic Phone round set, multi-book rotation, original game UI, and all drawing/guess payload formats.
 - [ ] Replace the original AOT-only UI/logic with the rebuilt source and create the complete local-only APK.
 
