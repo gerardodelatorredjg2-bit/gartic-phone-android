@@ -6,7 +6,6 @@ on:
       - "input/Gartic Phone.apks.zip"
       - "tools/reverse-flutter-aot.sh"
       - ".github/workflows/reverse-flutter-aot.yml"
-      - ".github/workflows/reverse-flutter-aot.yml"
   workflow_dispatch:
 
 permissions:
@@ -45,16 +44,25 @@ jobs:
 
       - name: Run Blutter Dart AOT recovery
         run: |
-          set -euo pipefail
+          set +e
           git clone --depth 1 https://github.com/worawit/blutter.git tools/blutter
-          python3 -m venv .venv-blutter
-          . .venv-blutter/bin/activate
-          pip install --upgrade pip
-          pip install pyelftools requests
-          g++ --version
-          python tools/blutter/blutter.py build/original/arm64 build/blutter-output --rebuild
+          CLONE_STATUS=$?
+          if [ "$CLONE_STATUS" -eq 0 ]; then
+            python3 -m venv .venv-blutter
+            . .venv-blutter/bin/activate
+            pip install --upgrade pip
+            pip install pyelftools requests
+            g++ --version
+            python tools/blutter/blutter.py build/original/arm64 build/blutter-output --rebuild
+            BLUTTER_STATUS=$?
+          else
+            BLUTTER_STATUS=$CLONE_STATUS
+          fi
+          echo "blutter_exit_code: $BLUTTER_STATUS" > build/blutter-status.txt
+          exit 0
 
       - name: Install Nix for flutterdec
+        continue-on-error: true
         uses: cachix/install-nix-action@v31
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
@@ -63,6 +71,10 @@ jobs:
         run: |
           set +e
           mkdir -p build/flutterdec
+          if ! command -v nix >/dev/null 2>&1; then
+            echo "nix_unavailable: true" > build/flutterdec/status.txt
+            exit 0
+          fi
           nix run github:caverav/flutterdec -- info build/original/arm64/libapp.so --json > build/flutterdec/info.json 2> build/flutterdec/info.log
           INFO_STATUS=$?
           SNAPSHOT_HASH="$(python3 - build/flutterdec/info.json <<'PY'
@@ -100,6 +112,7 @@ jobs:
             find build/blutter-output -maxdepth 4 -type f 2>/dev/null | sort | head -500
           } > build/reverse-report/README.md
           cp -R build/blutter-output build/reverse-report/blutter-output 2>/dev/null || true
+          cp build/blutter-status.txt build/reverse-report/ 2>/dev/null || true
           cp -R build/flutterdec build/reverse-report/flutterdec 2>/dev/null || true
           cp build/original/arm64/*.so build/reverse-report/ 2>/dev/null || true
 
