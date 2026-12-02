@@ -95,7 +95,12 @@ jobs:
                           continue
                       asset_name = font["asset"]
                       asset_path = Path(asset_name)
-                      if not asset_name.startswith("assets/original/"):
+                      if asset_name.startswith("assets/original/"):
+                          pass
+                      elif asset_name.startswith("assets/"):
+                          # The original asset root was flattened to assets/original.
+                          asset_path = root / asset_path.relative_to("assets")
+                      else:
                           asset_path = root / asset_path
                       if not asset_path.is_file():
                           print(f"Skipping missing original font asset: {asset_name}")
