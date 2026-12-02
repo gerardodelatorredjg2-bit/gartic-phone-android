@@ -132,13 +132,15 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
         break;
       case 'error':
         _addActivity('Error: ${event['code']}');
+        unawaited(_resetGuest());
         break;
       case 'connection_error':
         _addActivity('Error de conexión local: ${event['message']}');
+        unawaited(_resetGuest());
         break;
       case 'disconnected':
-        setState(() => _connected = false);
-        _addActivity('Conexión cerrada.');
+        if (_connected) _addActivity('Conexión cerrada.');
+        unawaited(_resetGuest());
         break;
     }
   }
@@ -165,6 +167,19 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
         setState(() => _busy = false);
         _addActivity('No se pudo conectar por IP: $error');
       }
+    }
+  }
+
+  Future<void> _resetGuest() async {
+    await _clientSubscription?.cancel();
+    _clientSubscription = null;
+    await _client?.dispose();
+    _client = null;
+    if (mounted) {
+      setState(() {
+        _connected = false;
+        _busy = false;
+      });
     }
   }
 
@@ -384,6 +399,21 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
                 onPressed: _leave,
                 child: const Text('Desconectar'),
               ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_client != null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Conexión no completada. Comprueba que ambos teléfonos estén en la misma Wi-Fi o hotspot.'),
+              const SizedBox(height: 8),
+              OutlinedButton(onPressed: _resetGuest, child: const Text('Volver a intentar')),
             ],
           ),
         ),
