@@ -350,7 +350,7 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
             Row(
               children: [
                 Expanded(
-                  child: Text(
+                  child: SelectableText(
                     _addresses.isEmpty ? 'Buscando IP local...' : _addresses.join('\n'),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
