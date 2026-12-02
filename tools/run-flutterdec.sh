@@ -3,8 +3,8 @@
 # This is an analysis step only; it does not rebuild or translate the APK.
 set -u
 
-LIBAPP="\${1:-}"
-OUT="\${2:-build/flutterdec}"
+LIBAPP="${1:-}"
+OUT="${2:-build/flutterdec}"
 mkdir -p "$OUT"
 
 if [[ -z "$LIBAPP" || ! -s "$LIBAPP" ]]; then
@@ -19,7 +19,7 @@ fi
 
 CLI=(nix run github:caverav/flutterdec --)
 INFO_STATUS=0
-"\${CLI[@]}" info "$LIBAPP" --json > "$OUT/info.json" 2> "$OUT/info.log" || INFO_STATUS=$?
+"${CLI[@]}" info "$LIBAPP" --json > "$OUT/info.json" 2> "$OUT/info.log" || INFO_STATUS=$?
 
 SNAPSHOT_HASH=""
 if [[ -s "$OUT/info.json" ]]; then
@@ -36,7 +36,7 @@ fi
 
 ADAPTER_STATUS="not attempted"
 if [[ -n "$SNAPSHOT_HASH" ]]; then
-  if "\${CLI[@]}" adapter install --dart-hash "$SNAPSHOT_HASH" > "$OUT/adapter-install.log" 2>&1; then
+  if "${CLI[@]}" adapter install --dart-hash "$SNAPSHOT_HASH" > "$OUT/adapter-install.log" 2>&1; then
     ADAPTER_STATUS="installed or already present"
   else
     ADAPTER_STATUS="not available / install failed; core recovery will be attempted"
@@ -44,7 +44,7 @@ if [[ -n "$SNAPSHOT_HASH" ]]; then
 fi
 
 DECOMPILE_STATUS=0
-"\${CLI[@]}" decompile "$LIBAPP" -o "$OUT/pseudocode" > "$OUT/decompile.log" 2>&1 || DECOMPILE_STATUS=$?
+"${CLI[@]}" decompile "$LIBAPP" -o "$OUT/pseudocode" > "$OUT/decompile.log" 2>&1 || DECOMPILE_STATUS=$?
 
 DART_FILES="$(find "$OUT/pseudocode" -type f -name '*.dart' 2>/dev/null | wc -l | tr -d ' ')"
 REPORT_FOUND="no"
@@ -54,7 +54,7 @@ QUALITY_FOUND="no"
 
 {
   echo "Flutter AOT analysis via flutterdec"
-  echo "snapshot_hash: \${SNAPSHOT_HASH:-unavailable}"
+  echo "snapshot_hash: ${SNAPSHOT_HASH:-unavailable}"
   echo "info_exit_code: $INFO_STATUS"
   echo "adapter: $ADAPTER_STATUS"
   echo "decompile_exit_code: $DECOMPILE_STATUS"
@@ -70,7 +70,7 @@ Tool: https://github.com/caverav/flutterdec
 
 This produces best-effort Dart-like pseudocode from the compiled ARM64 snapshot. It is not the original Flutter source and it does not translate ARM64 native code into ARMv7.
 
-- Snapshot hash: \${SNAPSHOT_HASH:-unavailable}
+- Snapshot hash: ${SNAPSHOT_HASH:-unavailable}
 - Adapter: $ADAPTER_STATUS
 - Decompile command exit code: $DECOMPILE_STATUS
 - Recovered Dart-like files: $DART_FILES
