@@ -1,6 +1,6 @@
 # Gartic Phone Android — ARMv7 + ARM64 investigation
 
-This repository tracks inspection and packaging work for the supplied Gartic Phone split-APK set, with the goal of investigating **ARMv7 (32-bit)** compatibility alongside **ARMv8/arm64 (64-bit)**.
+This repository tracks inspection and reconstruction of the supplied Gartic Phone split-APK set, with the goals of investigating **ARMv7 (32-bit)** compatibility and creating a **local/offline mode** alongside the original online experience.
 
 ## Original package set
 
@@ -26,19 +26,32 @@ Input archive: `input/Gartic Phone.apks.zip`.
 
 The native libraries in `split_config.arm64_v8a.apk` are Flutter/Dart-related binaries, including `libapp.so` and `libflutter.so`. See [the verified audit report](analysis/audit-results-2026-12-02.md) and [the successful GitHub Actions run](https://github.com/gerardodelatorredjg2-bit/gartic-phone-android/actions/runs/46775888703).
 
-## Compatibility status
+## Reverse-engineering progress
 
 - [x] Preserve the original split APK archive.
-- [x] Install Android SDK inspection tools in GitHub Actions.
 - [x] Verify APK ZIP integrity, signatures and alignment.
-- [x] Confirm ARM64 native libraries are present.
-- [x] Confirm no ARMv7 native libraries are present.
-- [ ] Obtain the Flutter source project or a legitimate ARMv7 build from the developer.
+- [x] Confirm ARM64 native libraries are present and ARMv7 libraries are absent.
+- [x] Decode all four APK splits using apktool.
+- [x] Recover Android resources, manifest, DEX-to-Smali output and Flutter assets.
+- [x] Identify the app's drawing, playback, state and network-protocol module names from retained Dart metadata.
+- [x] Identify Socket.IO/WebSocket and server-discovery markers in the AOT string table.
+- [ ] Recover and review the Dart AOT logic as best-effort Dart-like pseudocode.
+- [ ] Determine whether the existing solo mode can run without the online protocol.
+- [ ] Implement and test a standalone local drawing/round mode.
+- [ ] Implement and test LAN play without depending on Gartic's remote session server.
 - [ ] Build and package `armeabi-v7a` plus `arm64-v8a`.
 - [ ] Test installation and launch on real ARMv7 and ARM64 devices.
 
-**Important:** this repository does not yet contain an ARMv7-compatible APK. Renaming `arm64-v8a`, changing metadata or re-signing the current files cannot convert AArch64 machine code into 32-bit ARM code. A split APK set must also be installed together, and its splits must share the same signing certificate.
+The completed apktool pass produced 11,079 decoded files (about 193 MB expanded), including the bundled screens, drawing assets, translations and audio. See [the static-analysis report](analysis/flutter-static-analysis.md).
+
+## Important technical constraints
+
+The core Dart application is compiled into `libapp.so` as ARM64 AOT code. The current binary cannot become ARMv7 through re-signing, changing package metadata, or repackaging. A genuine ARMv7 app must be rebuilt with a Flutter toolchain targeting `armeabi-v7a` and compatible 32-bit native plugin libraries.
+
+The package contains drawing-engine modules (raster processing, flood fill, stroke encoding and playback), plus a `gameSolo` identifier and `solo.svg` asset. Those are useful leads for a local mode, but do **not** prove that the existing solo mode is offline. The string table also shows a server-discovery endpoint and Socket.IO transport for network sessions. The reconstructed logic must be examined before removing or replacing that transport.
 
 ## Next technical route
 
-The input appears to be a compiled Flutter application. A real ARMv7 rebuild requires the original Flutter/Dart source plus compatible versions of every native plugin/dependency, or a separately supplied official ARMv7 split. Without one of those, only the ARM64 original can be preserved and validated.
+The decompilation workflow now attempts `flutterdec` against the extracted `libapp.so`. That tool can reconstruct best-effort Dart-like pseudocode and structured reports, but it does not recreate the original developer project verbatim. Check the latest [decompilation workflow runs](https://github.com/gerardodelatorredjg2-bit/gartic-phone-android/actions/workflows/decompile-apks.yml) and their artifact for the actual recovery count, quality report and any unsupported snapshot errors.
+
+No ARMv7 APK or offline multiplayer build is claimed until it has been built and tested.
