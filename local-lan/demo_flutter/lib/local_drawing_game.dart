@@ -111,11 +111,19 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
     final participants = server.players;
     if (participants.isEmpty) return;
     final gameId = DateTime.now().microsecondsSinceEpoch.toString();
-    final maxTurns = (participants.length * 2).clamp(4, 24);
+    final maxTurns = (participants.length * 2).clamp(4, 24).toInt();
 
     setState(() {
       _busy = true;
       _gameId = gameId;
+      _history
+        ..clear()
+        ..add(<String, Object?>{
+          'step': -1,
+          'playerName': 'Frase inicial',
+          'kind': 'prompt',
+          'text': phrase,
+        });
       _step = 0;
       _maxTurns = maxTurns;
       _history.clear();
@@ -531,9 +539,10 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Turno ' + turn.toString() + ' · ' +
+                        (entry['kind'] == 'prompt' ? 'Frase inicial' :
+                            'Turno ' + turn.toString() + ' · ' +
                             (entry['playerName'] ?? 'Jugador').toString() +
-                            ' · ' + (isDrawing ? 'Dibujo' : 'Descripción'),
+                            ' · ' + (isDrawing ? 'Dibujo' : 'Descripción')),
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       const SizedBox(height: 5),
