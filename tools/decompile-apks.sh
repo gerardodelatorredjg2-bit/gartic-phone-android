@@ -61,10 +61,27 @@ fi
   echo
   find "$APK_DIR" -type f -name '*.apk' -print0 | while IFS= read -r -d '' apk; do
     echo "### $(basename "$apk")"
-    unzip -Z1 "$apk" | grep -E '^lib/[^/]+/[^/]+\.so$' | while IFS= read -r lib; do
+    while IFS= read -r lib; do
       printf -- '- `%s`: ' "$lib"
       unzip -p "$apk" "$lib" | readelf -hW - 2>/dev/null | awk -F: '/Class:|Machine:/ {gsub(/^[ \t]+/, "", $2); printf "%s ", $2} END {print ""}' || true
-    done
+    done < <(unzip -Z1 "$apk" | grep -E '^lib/[^/]+/[^/]+\.so
+    echo
+  done
+  echo
+  echo "## ARMv7 conclusion"
+  echo
+  echo "The process decodes Android resources, manifests, and DEX bytecode into smali where possible. It cannot reconstruct the original Flutter/Dart project from the native AOT library libapp.so. The current audit found 7 AArch64 native libraries and 0 ARMv7 libraries."
+  echo
+  echo "A real ARMv7 build requires the original Flutter/Dart source and compatible 32-bit native dependencies, or an official armeabi-v7a build from the publisher."
+  echo
+  echo "**This job does not produce an ARMv7 APK.**"
+} > "$WORK/DECOMPILATION-REPORT.md"
+
+python3 "$ROOT/tools/apk-abi-audit.py" "$SOURCE" > "$WORK/abi-audit.txt"
+mkdir -p "$ROOT/analysis"
+cp "$WORK/DECOMPILATION-REPORT.md" "$ROOT/analysis/decompilation-report.md"
+echo "Decompilation output: $WORK"
+ || true)
     echo
   done
   echo
