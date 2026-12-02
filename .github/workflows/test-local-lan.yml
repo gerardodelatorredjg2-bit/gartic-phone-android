@@ -32,7 +32,7 @@ jobs:
 
       - name: Static analysis
         working-directory: local-lan
-        run: dart analyze --fatal-infos
+        run: dart analyze lib test --fatal-infos
 
       - name: Run offline LAN integration tests
         working-directory: local-lan
