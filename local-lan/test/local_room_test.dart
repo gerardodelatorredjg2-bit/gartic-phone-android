@@ -86,6 +86,28 @@ void main() {
       await sub.cancel();
     });
 
+
+    test('public IPs and hostnames are rejected without DNS', () async {
+      await expectLater(
+        client.connect(
+          hostIp: '8.8.8.8',
+          playerName: 'NoInternet',
+          pin: '2468',
+          port: port,
+        ),
+        throwsFormatException,
+      );
+      await expectLater(
+        client.connect(
+          hostIp: 'example.com',
+          playerName: 'NoInternet',
+          pin: '2468',
+          port: port,
+        ),
+        throwsFormatException,
+      );
+    });
+
     test('wrong PIN is rejected', () async {
       final failed = Completer<Map<String, dynamic>>();
       final sub = client.events.listen((event) {
