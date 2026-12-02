@@ -46,11 +46,12 @@ jobs:
       - name: Restore original Gartic Phone graphics, sounds and translations
         run: bash tools/extract-flutter-assets.sh "input/Gartic Phone.apks.zip" "local-lan/demo_flutter/assets/original"
 
-      - name: Register every nested original asset directory
+      - name: Register every nested original asset directory and fonts
         working-directory: local-lan/demo_flutter
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import json
           import re
 
           root = Path("assets/original")
@@ -69,17 +70,72 @@ jobs:
 
           pubspec = Path("pubspec.yaml")
           lines = pubspec.read_text(encoding="utf-8").splitlines()
-          index = lines.index("  assets:")
-          end = index + 1
-          while end < len(lines) and lines[end].startswith("    - "):
-              end += 1
+
+          # Convert the original Flutter FontManifest into native pubspec
+          # font declarations so the rebuilt app can reuse original typefaces.
+          font_lines = []
+          primary_family = None
+          font_manifest = root / "FontManifest.json"
+          if font_manifest.is_file():
+              try:
+                  manifest = json.loads(font_manifest.read_text(encoding="utf-8"))
+              except (ValueError, OSError) as error:
+                  print(f"Could not parse original FontManifest.json: {error}")
+                  manifest = []
+              for family_entry in manifest if isinstance(manifest, list) else []:
+                  if not isinstance(family_entry, dict):
+                      continue
+                  family = family_entry.get("family")
+                  entries = family_entry.get("fonts", [])
+                  if not isinstance(family, str) or not isinstance(entries, list):
+                      continue
+                  valid_fonts = []
+                  for font in entries:
+                      if not isinstance(font, dict) or not isinstance(font.get("asset"), str):
+                          continue
+                      asset_name = font["asset"]
+                      asset_path = Path(asset_name)
+                      if not asset_name.startswith("assets/original/"):
+                          asset_path = root / asset_path
+                      if not asset_path.is_file():
+                          print(f"Skipping missing original font asset: {asset_name}")
+                          continue
+                      valid_fonts.append((asset_path.as_posix(), font))
+                  if not valid_fonts:
+                      continue
+                  if primary_family is None and family.lower() not in {"materialicons", "cupertinoicons"}:
+                      primary_family = family
+                  font_lines.append(f"    - family: {json.dumps(family)}")
+                  font_lines.append("      fonts:")
+                  for asset_path, font in valid_fonts:
+                      font_lines.append(f"        - asset: {json.dumps(asset_path)}")
+                      weight = font.get("weight")
+                      if isinstance(weight, int):
+                          font_lines.append(f"          weight: {weight}")
+                      style = font.get("style")
+                      if style in {"normal", "italic"}:
+                          font_lines.append(f"          style: {style}")
+              if font_lines:
+                  font_lines.insert(0, "  fonts:")
+                  font_lines.append("")
+
+          asset_index = lines.index("  assets:")
+          asset_end = asset_index + 1
+          while asset_end < len(lines) and lines[asset_end].startswith("    - "):
+              asset_end += 1
           asset_lines = ["  assets:"] + [
               f"    - {directory}/" for directory in sorted(directories)
           ]
-          lines[index:end] = asset_lines
+          lines[asset_index:asset_end] = asset_lines
+
+          # Insert fonts after uses-material-design and before assets.
+          if font_lines:
+              asset_index = lines.index("  assets:")
+              lines[asset_index:asset_index] = font_lines
+
           pubspec.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-          # Use a real recovered raster logo when one is present.
+          # Prefer an actual recovered raster logo over a text-only fallback.
           main = Path("lib/main.dart")
           source = main.read_text(encoding="utf-8")
           logos = [
@@ -102,8 +158,19 @@ jobs:
           else:
               print("No raster logo filename found; UI text fallback remains enabled")
 
+          if primary_family:
+              source = main.read_text(encoding="utf-8")
+              source = source.replace(
+                  "theme: ThemeData(",
+                  f"theme: ThemeData(fontFamily: {json.dumps(primary_family)}, ",
+                  1,
+              )
+              main.write_text(source, encoding="utf-8")
+              print(f"Using recovered original typeface: {primary_family}")
+
           print(f"Recovered original files: {len(files)}")
           print(f"Registered asset directories: {len(directories)}")
+          print(f"Registered original font declarations: {len(font_lines)}")
           print(f"First asset folders: {sorted(directories)[:20]}")
           PY
 
