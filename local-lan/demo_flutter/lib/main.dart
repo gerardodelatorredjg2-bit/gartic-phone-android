@@ -251,6 +251,17 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Image.asset(
+                  'assets/original/images/share/logo.png',
+                  height: 74,
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stack) => const Text('GARTIC PHONE'),
+                ),
+              ),
+            ),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
