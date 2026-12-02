@@ -46,6 +46,7 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
   bool _connected = false;
   bool _ready = false;
   bool _busy = false;
+  String _playerId = '';
   List<String> _addresses = const [];
   List<Map<String, Object?>> _players = const [];
   final List<String> _activity = [];
@@ -117,7 +118,10 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
     if (!mounted) return;
     switch (event['type']) {
       case 'joined':
-        setState(() => _connected = true);
+        setState(() {
+          _connected = true;
+          _playerId = (event['playerId'] ?? '').toString();
+        });
         _addActivity('Conectado a la sala ${event['roomId']}.');
         break;
       case 'room_state':
@@ -182,6 +186,7 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
       setState(() {
         _connected = false;
         _ready = false;
+        _playerId = '';
         _busy = false;
       });
     }
@@ -198,6 +203,7 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
       setState(() {
         _connected = false;
         _ready = false;
+        _playerId = '';
         _joining = false;
         _players = const [];
       });
@@ -329,6 +335,7 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
               const SizedBox(height: 16),
               LocalDrawingGame(
                 isHost: _hosting,
+                playerId: _hosting ? 'host' : _playerId,
                 server: _hosting ? _server : null,
                 client: _connected ? _client : null,
                 playerName: _name.text.trim().isEmpty ? 'Jugador' : _name.text.trim(),
