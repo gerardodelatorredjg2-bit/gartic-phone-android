@@ -49,8 +49,9 @@ jobs:
           python3 -m venv .venv-blutter
           . .venv-blutter/bin/activate
           pip install --upgrade pip
-          pip install -r tools/blutter/scripts/requirements.txt
-          python tools/blutter/blutter.py build/original/arm64 build/blutter-output
+          pip install pyelftools requests
+          g++ --version
+          python tools/blutter/blutter.py build/original/arm64 build/blutter-output --rebuild
 
       - name: Preserve reverse-engineering report
         if: always()
