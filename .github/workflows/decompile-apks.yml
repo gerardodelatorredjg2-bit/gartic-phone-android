@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "tools/decompile-apks.sh"
+      - "tools/run-flutterdec.sh"
       - ".github/workflows/decompile-apks.yml"
       - "input/Gartic Phone.apks.zip"
 
@@ -14,6 +15,7 @@ permissions:
 jobs:
   decompile:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -32,6 +34,21 @@ jobs:
       - name: Decode APK splits and inspect native code
         run: bash tools/decompile-apks.sh "input/Gartic Phone.apks.zip"
 
+      - name: Install Nix for Flutter AOT reconstruction
+        uses: cachix/install-nix-action@v31
+        continue-on-error: true
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            accept-flake-config = true
+
+      - name: Recover Dart-like pseudocode from libapp.so
+        continue-on-error: true
+        run: |
+          bash tools/run-flutterdec.sh \
+            "build/decompile/decoded/split_config.arm64_v8a/lib/arm64-v8a/libapp.so" \
+            "build/flutterdec"
+
       - name: Package decompiled output
         if: always()
         run: |
@@ -39,15 +56,22 @@ jobs:
             cd build/decompile
             zip -qr "$GITHUB_WORKSPACE/Gartic-Phone-decompiled.zip" .
           fi
+          if [ -d build/flutterdec ]; then
+            cd "$GITHUB_WORKSPACE"
+            zip -qr Gartic-Phone-dart-reconstruction.zip build/flutterdec
+          fi
 
-      - name: Upload decompilation and ABI report
+      - name: Upload decompilation, AOT recovery and ABI report
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: gartic-phone-decompiled-analysis
           path: |
             Gartic-Phone-decompiled.zip
+            Gartic-Phone-dart-reconstruction.zip
             build/decompile/
+            build/flutterdec/
             analysis/decompilation-report.md
+            analysis/flutter-static-analysis.md
           if-no-files-found: warn
           retention-days: 30
