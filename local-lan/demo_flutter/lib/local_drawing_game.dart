@@ -582,6 +582,28 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
     return _buildWaitingPanel(context);
   }
 
+  String _taskFlowDescription() {
+    switch (_taskFlowChoice) {
+      case 'draw':
+        return 'Cada jugador empieza dibujando; los libros pasan después para que otros los interpreten.';
+      case 'onlyDraw':
+        return 'Los libros circulan entre jugadores y cada turno consiste en dibujar o continuar el dibujo.';
+      case 'onlyWrite':
+        return 'Cada libro comienza con una frase y los jugadores continúan la historia solo con texto.';
+      case 'writeStartEnd':
+        return 'Cada libro empieza con una frase, pasa por dibujos y termina con una descripción.';
+      case 'writeStart':
+        return 'Cada libro empieza con una frase y los siguientes turnos se dedican a dibujar.';
+      case 'writeEnd':
+        return 'Los libros empiezan con dibujos y terminan con una descripción escrita.';
+      case 'samePrompt':
+        return 'Todos dibujan la misma frase inicial y después los libros continúan circulando.';
+      case 'write':
+      default:
+        return 'Cada jugador escribe una frase privada. Después, los libros circulan con turnos de dibujo y descripción.';
+    }
+  }
+
   Widget _buildStartPanel(BuildContext context) => Card(
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -593,7 +615,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
               const SizedBox(height: 6),
               Text(
                 widget.isHost
-                    ? 'Cada jugador escribirá una frase privada. Después, los libros circularán por la sala con turnos de dibujo y descripción. Al final se revelará la historia completa de cada libro.'
+                    ? '${_taskFlowDescription()} Al final se revelará la historia completa de cada libro.'
                     : 'Espera a que el anfitrión inicie una partida. Cada jugador tendrá su propio libro.',
               ),
               if (widget.isHost) ...[
