@@ -234,6 +234,18 @@ class LocalRoomServer {
     _broadcast(message);
   }
 
+
+  void broadcastHostChat(String text) {
+    final clean = text.trim();
+    if (clean.isEmpty || clean.runes.length > 300) return;
+    _broadcast({
+      'type': 'chat',
+      'from': 'host',
+      'playerName': _players['host']!.name,
+      'text': clean,
+    });
+  }
+
   void setHostName(String name) {
     _players['host']!.name = _cleanName(name);
     _broadcastState();
