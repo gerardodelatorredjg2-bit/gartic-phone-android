@@ -1,57 +1,56 @@
-# Gartic Phone Android — ARMv7 + ARM64 investigation
+# Gartic Phone — local-only Android rebuild (ARMv7 + ARM64)
 
-This repository tracks inspection and reconstruction of the supplied Gartic Phone split-APK set, with the goals of investigating **ARMv7 (32-bit)** compatibility and creating a **local/offline mode** alongside the original online experience.
+This repository preserves the supplied Gartic Phone APKs and reconstructs a local-only version for Android. The intended multiplayer transport is **the same Wi-Fi network or a phone hotspot**, with no cloud server and no Internet requirement.
 
-## Original package set
+## Current reverse-engineering findings
 
-Input archive: `input/Gartic Phone.apks.zip`.
+- Original package: `com.gartic.garticphone`, version `1.0.12`.
+- Original app is Flutter with Android embedding v2.
+- Four original APK splits were validated and decoded with apktool.
+- 11,079 decoded files were recovered, including Android resources, Flutter assets, translations, Smali output, icons, drawing images and sounds.
+- The original ABI split contains seven AArch64 native libraries and no ARMv7 libraries.
+- The compiled Dart application logic is in `libapp.so`; apktool cannot turn that AOT binary into original Dart source.
+- Original online game code contains a server-discovery endpoint and Socket.IO/WebSocket transport. The local rebuild must bypass those services.
 
-| APK | Purpose |
-|---|---|
-| `base.apk` | Main app package |
-| `split_config.arm64_v8a.apk` | Native libraries for ARM64 only |
-| `split_config.es.apk` | Spanish language resources |
-| `split_config.xxhdpi.apk` | Screen-density resources |
+See [the APK audit](analysis/audit-results-2026-12-02.md), [decompilation findings](analysis/flutter-static-analysis.md), and [decompilation workflow](https://github.com/gerardodelatorredjg2-bit/gartic-phone-android/actions/workflows/decompile-apks.yml).
 
-## Verified audit — 2026-12-02
+## Local-only networking prototype
 
-- Application ID: `com.gartic.garticphone`
-- Version: `1.0.12` (versionCode `10012`)
-- Minimum Android: 7.0 / API 24
-- Target / compile SDK: 36
-- APK ZIP integrity: passed
-- APK signature verification: passed on all 4 splits
-- ZIP alignment verification: passed on all 4 splits
-- Native ABI inventory: **7 ARM64 libraries, 0 ARMv7 libraries**
+The new `local-lan/` directory contains a pure-Dart host/client transport and a Flutter test UI.
 
-The native libraries in `split_config.arm64_v8a.apk` are Flutter/Dart-related binaries, including `libapp.so` and `libflutter.so`. See [the verified audit report](analysis/audit-results-2026-12-02.md) and [the successful GitHub Actions run](https://github.com/gerardodelatorredjg2-bit/gartic-phone-android/actions/runs/46775888703).
+**Host flow**
+1. Turn on the phone's Personal Hotspot in Android Quick Settings, or connect to a Wi-Fi router.
+2. Tap **Crear sala local**. The server binds to `0.0.0.0:38741`.
+3. The app scans for private IPv4 addresses and displays the actual IP, room ID and four-digit PIN. It keeps scanning, so the hotspot can also be activated after the room is created.
 
-## Reverse-engineering progress
+**Guest flow**
+1. Connect the guest phone to the host's hotspot or the same Wi-Fi.
+2. Open the same app, choose **Unirse por IP**, enter the host's private IP and room PIN, then tap **Conectarme**.
+3. The host immediately receives a room-state event and the guest appears in its connected-player list.
 
-- [x] Preserve the original split APK archive.
-- [x] Verify APK ZIP integrity, signatures and alignment.
-- [x] Confirm ARM64 native libraries are present and ARMv7 libraries are absent.
-- [x] Decode all four APK splits using apktool.
-- [x] Recover Android resources, manifest, DEX-to-Smali output and Flutter assets.
-- [x] Identify the app's drawing, playback, state and network-protocol module names from retained Dart metadata.
-- [x] Identify Socket.IO/WebSocket and server-discovery markers in the AOT string table.
-- [ ] Recover and review the Dart AOT logic as best-effort Dart-like pseudocode.
-- [ ] Determine whether the existing solo mode can run without the online protocol.
-- [ ] Implement and test a standalone local drawing/round mode.
-- [ ] Implement and test LAN play without depending on Gartic's remote session server.
-- [ ] Build and package `armeabi-v7a` plus `arm64-v8a`.
-- [ ] Test installation and launch on real ARMv7 and ARM64 devices.
+The transport uses direct numeric IPv4 addresses and a local WebSocket. The server rejects non-private remote addresses. There is no DNS lookup, Firebase room, remote API, or cloud dependency in this prototype. It is designed to keep working with mobile data disabled and no Internet connection.
 
-The completed apktool pass produced 11,079 decoded files (about 193 MB expanded), including the bundled screens, drawing assets, translations and audio. See [the static-analysis report](analysis/flutter-static-analysis.md).
+Read [the local Wi-Fi / hotspot guide](local-lan/README.md).
 
-## Important technical constraints
+### Important Android network behavior
 
-The core Dart application is compiled into `libapp.so` as ARM64 AOT code. The current binary cannot become ARMv7 through re-signing, changing package metadata, or repackaging. A genuine ARMv7 app must be rebuilt with a Flutter toolchain targeting `armeabi-v7a` and compatible 32-bit native plugin libraries.
+The first version does not silently toggle Android's Personal Hotspot. Android and phone manufacturers restrict programmatic tethering control. The host activates it through Quick Settings; the app then discovers and displays the IP automatically.
 
-The package contains drawing-engine modules (raster processing, flood fill, stroke encoding and playback), plus a `gameSolo` identifier and `solo.svg` asset. Those are useful leads for a local mode, but do **not** prove that the existing solo mode is offline. The string table also shows a server-discovery endpoint and Socket.IO transport for network sessions. The reconstructed logic must be examined before removing or replacing that transport.
+All phones must be on the same local subnet. Some Wi-Fi routers enable client isolation and block device-to-device traffic; in that case, use the phone hotspot instead. Keep the host app open in the first version so Android does not suspend its local server.
 
-## Next technical route
+## Build and verification status
 
-The decompilation workflow now attempts `flutterdec` against the extracted `libapp.so`. That tool can reconstruct best-effort Dart-like pseudocode and structured reports, but it does not recreate the original developer project verbatim. Check the latest [decompilation workflow runs](https://github.com/gerardodelatorredjg2-bit/gartic-phone-android/actions/workflows/decompile-apks.yml) and their artifact for the actual recovery count, quality report and any unsupported snapshot errors.
+- [x] Preserve original APK splits and audit their integrity.
+- [x] Decode the original four APK splits and recover Flutter assets.
+- [x] Identify the original online Socket.IO/server-discovery path.
+- [x] Implement local host/client WebSocket transport with direct IP.
+- [x] Add a Flutter host/join test screen and player list.
+- [x] Add tests for IP joining, room presence, event relay, host events, PIN rejection and rejecting public/DNS destinations.
+- [x] Add CI workflows for Dart tests and ARMv7/ARM64 demo APK builds.
+- [ ] Obtain successful CI results for the new LAN tests and dual-ABI APK builds.
+- [ ] Test two physical Android phones on a hotspot with mobile data disabled.
+- [ ] Rebuild the recovered drawing/game UI on top of the local transport.
+- [ ] Reconstruct the original game's round/turn rules and drawing payloads.
+- [ ] Replace the original AOT-only UI/logic with the rebuilt source and create the complete local-only APK.
 
-No ARMv7 APK or offline multiplayer build is claimed until it has been built and tested.
+**Important:** the current `local-lan/demo_flutter` app is a network prototype, not yet the complete Gartic Phone game. The original AOT UI has not yet been merged with it, and no final full-game ARMv7 APK is claimed. The CI build is intended to validate the LAN prototype's `armeabi-v7a` and `arm64-v8a` outputs first.
