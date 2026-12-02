@@ -42,6 +42,7 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
   bool _hosting = false;
   bool _joining = false;
   bool _connected = false;
+  bool _ready = false;
   bool _busy = false;
   List<String> _addresses = const [];
   List<Map<String, Object?>> _players = const [];
@@ -178,6 +179,7 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
     if (mounted) {
       setState(() {
         _connected = false;
+        _ready = false;
         _busy = false;
       });
     }
@@ -193,6 +195,7 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
     if (mounted) {
       setState(() {
         _connected = false;
+        _ready = false;
         _joining = false;
         _players = const [];
       });
@@ -395,6 +398,13 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
             children: [
               const Text('Conectado a la sala local'),
               const SizedBox(height: 8),
+              FilledButton.tonal(
+                onPressed: () {
+                  setState(() => _ready = !_ready);
+                  _client?.setReady(_ready);
+                },
+                child: Text(_ready ? 'Quitar estado listo' : 'Estoy listo'),
+              ),
               OutlinedButton(
                 onPressed: _leave,
                 child: const Text('Desconectar'),
@@ -467,7 +477,7 @@ class _LocalLobbyPageState extends State<LocalLobbyPage> {
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(player['isHost'] == true ? Icons.star : Icons.person),
                     title: Text((player['name'] ?? 'Jugador').toString()),
-                    trailing: Text(player['isHost'] == true ? 'ANFITRIÓN' : 'CONECTADO'),
+                    trailing: Text(player['isHost'] == true ? 'ANFITRIÓN' : (player['ready'] == true ? 'LISTO' : 'CONECTADO')),
                   )),
             if (activeCanSendChat)
               Row(
