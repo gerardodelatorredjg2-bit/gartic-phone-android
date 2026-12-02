@@ -33,6 +33,8 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
   String? _gameId;
   int _step = 0;
   int _maxTurns = 0;
+  int _turnIndex = 0;
+  List<Map<String, Object?>> _turnOrder = const [];
   String _activePlayerId = '';
   String _mode = 'draw';
   String _previousPlayer = '';
@@ -61,7 +63,26 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
   void _onClientEvent(Map<String, dynamic> event) => _handleEvent(event);
 
   void _handleEvent(Map<String, dynamic> event) {
-    if (!mounted || event['type'] != 'game_event') return;
+    if (!mounted) return;
+    if (event['type'] == 'room_state' && widget.isHost &&
+        _gameId != null && !_finished && _turnOrder.isNotEmpty) {
+      final rawPlayers = event['players'];
+      final connectedIds = rawPlayers is List
+          ? rawPlayers.whereType<Map>().map((p) => p['id'].toString()).toSet()
+          : <String>{'host'};
+      if (_activePlayerId != 'host' &&
+          !connectedIds.contains(_activePlayerId)) {
+        _assignTurn(
+          index: (_turnIndex + 1) % _turnOrder.length,
+          step: _step,
+          mode: _mode,
+          clue: _clue,
+          previousPlayer: _previousPlayer,
+        );
+      }
+      return;
+    }
+    if (event['type'] != 'game_event') return;
     final name = event['event'];
     final raw = event['payload'];
     final data = raw is Map
@@ -110,6 +131,10 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
     if (!widget.isHost || server == null || phrase.isEmpty || _busy) return;
     final participants = server.players;
     if (participants.isEmpty) return;
+    _turnOrder = participants
+        .map((player) => Map<String, Object?>.from(player))
+        .toList(growable: false);
+    _turnIndex = 0;
     final gameId = DateTime.now().microsecondsSinceEpoch.toString();
     final maxTurns = (participants.length * 2).clamp(4, 24).toInt();
 
@@ -154,9 +179,23 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
   }) {
     final server = widget.server;
     if (server == null) return;
-    final participants = server.players;
-    if (participants.isEmpty) return;
-    final player = participants[index % participants.length];
+    if (_turnOrder.isEmpty) return;
+    final availableIds = server.players.map((p) => p['id']).toSet();
+    var selectedIndex = index % _turnOrder.length;
+    Map<String, Object?>? player;
+    for (var offset = 0; offset < _turnOrder.length; offset++) {
+      final candidateIndex = (selectedIndex + offset) % _turnOrder.length;
+      final candidate = _turnOrder[candidateIndex];
+      if (availableIds.contains(candidate['id'])) {
+        selectedIndex = candidateIndex;
+        player = candidate;
+        break;
+      }
+    }
+    if (player == null) {
+      _showMessage('No quedan jugadores conectados para continuar.');
+      return;
+    }
     final playerId = (player['id'] ?? '').toString();
     final payload = <String, Object?>{
       'gameId': _gameId,
@@ -168,6 +207,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
     };
 
     setState(() {
+      _turnIndex = selectedIndex;
       _step = step;
       _activePlayerId = playerId;
       _mode = mode;
@@ -290,12 +330,8 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
       return;
     }
 
-    final participants = widget.server?.players ?? const [];
-    if (participants.isEmpty) return;
-    final currentIndex =
-        participants.indexWhere((player) => player['id'] == playerId);
-    final nextIndex =
-        (currentIndex < 0 ? 0 : currentIndex + 1) % participants.length;
+    if (_turnOrder.isEmpty) return;
+    final nextIndex = (_turnIndex + 1) % _turnOrder.length;
     final nextMode = _mode == 'draw' ? 'guess' : 'draw';
     final clue = result['kind'] == 'drawing'
         ? result['strokes']
