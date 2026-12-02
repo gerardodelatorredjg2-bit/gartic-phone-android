@@ -84,13 +84,6 @@ jobs:
           mkdir -p packaged
           cp build/app/outputs/flutter-apk/app-release.apk packaged/Gartic-Phone-LAN-prototype-universal.apk
 
-      - name: Build separate ARMv7 and ARM64 APKs
-        working-directory: local-lan/demo_flutter
-        run: |
-          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk packaged/Gartic-Phone-LAN-prototype-armv7.apk
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk packaged/Gartic-Phone-LAN-prototype-arm64.apk
-
       - name: Verify native ABI contents
         working-directory: local-lan/demo_flutter
         run: |
@@ -98,20 +91,12 @@ jobs:
           UNIVERSAL="packaged/Gartic-Phone-LAN-prototype-universal.apk"
           unzip -Z1 "$UNIVERSAL" | grep -q '^lib/armeabi-v7a/'
           unzip -Z1 "$UNIVERSAL" | grep -q '^lib/arm64-v8a/'
-          for pair in \
-            'Gartic-Phone-LAN-prototype-armv7.apk:armeabi-v7a' \
-            'Gartic-Phone-LAN-prototype-arm64.apk:arm64-v8a'; do
-            apk="${pair%%:*}"
-            abi="${pair##*:}"
-            unzip -Z1 "packaged/$apk" | grep -q "^lib/$abi/"
-          done
           ls -lh packaged/*.apk
 
       - name: Upload local LAN APKs
         uses: actions/upload-artifact@v7
         with:
           name: gartic-phone-local-lan-prototype
-          path: |
-            local-lan/demo_flutter/packaged/*.apk
+          path: local-lan/demo_flutter/packaged/Gartic-Phone-LAN-prototype-universal.apk
           if-no-files-found: error
           retention-days: 30
