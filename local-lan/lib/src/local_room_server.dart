@@ -102,6 +102,12 @@ class LocalRoomServer {
   }
 
   void _handleSocket(WebSocket socket) {
+    // Reject non-private peers so the room is usable only on a local LAN.
+    if (!_isPrivateIpv4(socket.address.address) &&
+        !socket.address.address.startsWith('127.')) {
+      unawaited(socket.close(WebSocketStatus.policyViolation));
+      return;
+    }
     String? playerId;
     socket.listen(
       (dynamic raw) {
@@ -308,7 +314,7 @@ class LocalRoomServer {
     }
     final a = parts[0]!;
     final b = parts[1]!;
-    return a == 10 ||
+    return (a == 127) || a == 10 ||
         (a == 172 && b >= 16 && b <= 31) ||
         (a == 192 && b == 168);
   }
