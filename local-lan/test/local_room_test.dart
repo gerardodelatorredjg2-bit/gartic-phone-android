@@ -182,7 +182,9 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 150));
 
       expect(event['from'], 'p1');
-      expect(event['payload']['result']['text'], 'respuesta secreta');
+      final payload = Map<String, dynamic>.from(event['payload'] as Map);
+      final result = Map<String, dynamic>.from(payload['result'] as Map);
+      expect(result['text'], 'respuesta secreta');
       expect(leakedToSecond, isFalse);
       await hostSub.cancel();
       await secondSub.cancel();
