@@ -252,7 +252,8 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
       if (book == null) continue;
       final entries = _entriesOf(book);
       final mode = _modeForRound();
-      final last = entries.isEmpty ? null : entries.last;
+      final validEntries = entries.where((entry) => entry['kind'] != 'skipped');
+      final last = validEntries.isEmpty ? null : validEntries.last;
       final clue = _taskFlow == 'samePrompt' && _round == 0
           ? _sharedPrompt
           : (last == null
@@ -597,16 +598,51 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
               ),
               if (widget.isHost) ...[
                 const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: _taskFlowChoice,
+                  decoration: const InputDecoration(
+                    labelText: 'Orden de las rondas',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'write', child: Text('Normal: escribir y dibujar')),
+                    DropdownMenuItem(value: 'draw', child: Text('Empezar dibujando')),
+                    DropdownMenuItem(value: 'onlyDraw', child: Text('Solo dibujar')),
+                    DropdownMenuItem(value: 'onlyWrite', child: Text('Solo escribir / continuar historia')),
+                    DropdownMenuItem(value: 'writeStartEnd', child: Text('Escribir al principio y describir al final')),
+                    DropdownMenuItem(value: 'writeStart', child: Text('Escribir solo al principio')),
+                    DropdownMenuItem(value: 'writeEnd', child: Text('Escribir al final')),
+                    DropdownMenuItem(value: 'samePrompt', child: Text('Una frase compartida para todos')),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (value) => setState(() => _taskFlowChoice = value ?? 'write'),
+                ),
+                if (_taskFlowChoice == 'samePrompt') ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _promptController,
+                    maxLength: 180,
+                    minLines: 2,
+                    maxLines: 3,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Frase que todos van a dibujar',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
                 DropdownButtonFormField<int>(
                   initialValue: _roundChoice,
                   decoration: const InputDecoration(
-                    labelText: 'Rondas de dibujo y descripción',
+                    labelText: 'Turnos adicionales por libro',
                     border: OutlineInputBorder(),
                   ),
                   items: const [2, 4, 6, 8, 10].map((value) =>
                     DropdownMenuItem<int>(
                       value: value,
-                      child: Text('$value rondas'),
+                      child: Text('$value turnos'),
                     ),
                   ).toList(growable: false),
                   onChanged: _busy
@@ -616,7 +652,12 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
                 const SizedBox(height: 8),
                 Text('Jugadores en sala: ${widget.playerCount}'),
                 FilledButton.icon(
-                  onPressed: _busy || widget.playerCount < 2 ? null : _startGame,
+                  onPressed: _busy ||
+                          widget.playerCount < 2 ||
+                          (_taskFlowChoice == 'samePrompt' &&
+                              _promptController.text.trim().isEmpty)
+                      ? null
+                      : _startGame,
                   icon: const Icon(Icons.play_arrow),
                   label: Text(_busy ? 'Iniciando…' : 'Iniciar partida'),
                 ),
@@ -665,7 +706,6 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
     final isWrite = mode == 'write';
     final isDraw = mode == 'draw';
     final isStory = mode == 'story';
-    final isGuess = mode == 'guess';
     final clueIsDrawing = task['clue'] is List;
     return Card(
       child: Padding(
