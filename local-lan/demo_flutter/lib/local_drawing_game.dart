@@ -303,7 +303,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
   }
 
   void _startStroke(Offset position, Size size) {
-    if (_submitted || _prompt.isEmpty || size.isEmpty) return;
+    if (_submitted || _prompt.isEmpty || size.isEmpty || _strokes.length >= 40) return;
     final point = <double>[
       (position.dx / size.width).clamp(0.0, 1.0).toDouble(),
       (position.dy / size.height).clamp(0.0, 1.0).toDouble(),
@@ -318,7 +318,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
   void _moveStroke(Offset position, Size size) {
     if (_submitted || _strokes.isEmpty || size.isEmpty) return;
     final points = _strokes.last['p'] as List<List<double>>;
-    if (points.length >= 400) return;
+    if (points.length >= 160) return;
     points.add(<double>[
       (position.dx / size.width).clamp(0.0, 1.0).toDouble(),
       (position.dy / size.height).clamp(0.0, 1.0).toDouble(),
@@ -410,5 +410,5 @@ class _DrawingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _DrawingPainter oldDelegate) => oldDelegate.strokes != strokes;
+  bool shouldRepaint(covariant _DrawingPainter oldDelegate) => true;
 }
