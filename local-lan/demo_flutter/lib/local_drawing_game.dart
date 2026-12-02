@@ -38,6 +38,9 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
   int _round = 0;
   int _maxRounds = 6;
   int _roundChoice = 6;
+  String _taskFlow = 'write';
+  String _taskFlowChoice = 'write';
+  String _sharedPrompt = '';
   List<Map<String, Object?>> _turnOrder = const [];
   final Map<String, Map<String, Object?>> _books = {};
   final Set<String> _submittedPlayers = {};
@@ -85,6 +88,8 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
         _gameId = (data['gameId'] ?? '').toString();
         _maxRounds = (data['maxRounds'] as num?)?.toInt() ?? 6;
         _round = 0;
+        _taskFlow = (data['taskFlow'] ?? 'write').toString();
+        _sharedPrompt = (data['sharedPrompt'] ?? '').toString();
         _turnOrder = rawPlayers is List
             ? rawPlayers.whereType<Map>().map(
                 (p) => Map<String, Object?>.from(p),
@@ -139,7 +144,16 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
       return;
     }
 
+    if (_taskFlowChoice == 'samePrompt' &&
+        _promptController.text.trim().isEmpty) {
+      _showMessage('Escribe la frase que todos van a dibujar.');
+      return;
+    }
     final gameId = DateTime.now().microsecondsSinceEpoch.toString();
+    _taskFlow = _taskFlowChoice;
+    _sharedPrompt = _taskFlow == 'samePrompt'
+        ? _promptController.text.trim()
+        : '';
     _turnOrder = players
         .map((player) => Map<String, Object?>.from(player))
         .toList(growable: false);
@@ -153,7 +167,16 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
         return MapEntry(id, <String, Object?>{
           'ownerId': id,
           'ownerName': player['name'] ?? 'Jugador',
-          'entries': <Map<String, Object?>>[],
+          'entries': <Map<String, Object?>>[
+            if (_taskFlow == 'samePrompt')
+              <String, Object?>{
+                'round': -1,
+                'playerId': 'host',
+                'playerName': 'Frase compartida',
+                'kind': 'prompt',
+                'text': _sharedPrompt,
+              },
+          ],
         });
       }));
     _submittedPlayers.clear();
@@ -168,10 +191,36 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
     server.broadcastHostEvent('chain_started', {
       'gameId': gameId,
       'maxRounds': _maxRounds,
+      'taskFlow': _taskFlow,
+      'sharedPrompt': _sharedPrompt,
       'players': _turnOrder,
     });
     _assignRound();
     if (mounted) setState(() => _busy = false);
+  }
+
+  String _modeForRound() {
+    switch (_taskFlow) {
+      case 'draw':
+      case 'samePrompt':
+        if (_round == 0) return 'draw';
+        return _round.isOdd ? 'guess' : 'draw';
+      case 'onlyDraw':
+        return 'draw';
+      case 'onlyWrite':
+        return _round == 0 ? 'write' : 'story';
+      case 'writeStartEnd':
+        if (_round == 0) return 'write';
+        return _round >= _maxRounds ? 'guess' : 'draw';
+      case 'writeStart':
+        return _round == 0 ? 'write' : 'draw';
+      case 'writeEnd':
+        return _round >= _maxRounds ? 'guess' : 'draw';
+      case 'write':
+      default:
+        if (_round == 0) return 'write';
+        return _round.isOdd ? 'draw' : 'guess';
+    }
   }
 
   void _assignRound() {
@@ -202,13 +251,15 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
       final book = _books[bookId];
       if (book == null) continue;
       final entries = _entriesOf(book);
-      final mode = _round == 0
-          ? 'write'
-          : (_round.isOdd ? 'draw' : 'guess');
+      final mode = _modeForRound();
       final last = entries.isEmpty ? null : entries.last;
-      final clue = last == null
-          ? null
-          : (last['kind'] == 'drawing' ? last['strokes'] : last['text']);
+      final clue = _taskFlow == 'samePrompt' && _round == 0
+          ? _sharedPrompt
+          : (last == null
+              ? null
+              : (last['kind'] == 'drawing'
+                  ? last['strokes']
+                  : last['text']));
       final previousPlayer =
           last == null ? '' : (last['playerName'] ?? '').toString();
 
@@ -217,6 +268,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
         'round': _round,
         'maxRounds': _maxRounds,
         'mode': mode,
+        'taskFlow': _taskFlow,
         'bookId': bookId,
         'bookOwnerName': owner['name'] ?? 'Jugador',
         'clue': clue,
@@ -255,7 +307,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
     final mode = (task['mode'] ?? 'write').toString();
     Map<String, Object?> result;
 
-    if (mode == 'write' || mode == 'guess') {
+    if (mode == 'write' || mode == 'guess' || mode == 'story') {
       final text = (mode == 'write'
               ? _promptController.text
               : _captionController.text)
@@ -341,9 +393,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
     final rawResult = data['result'];
     if (rawResult is! Map) return;
     final result = Map<String, dynamic>.from(rawResult);
-    final expectedMode = _round == 0
-        ? 'write'
-        : (_round.isOdd ? 'draw' : 'guess');
+    final expectedMode = _modeForRound();
     final expectedKind = expectedMode == 'write'
         ? 'prompt'
         : (expectedMode == 'draw' ? 'drawing' : 'caption');
@@ -614,6 +664,8 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
     final mode = (task['mode'] ?? 'write').toString();
     final isWrite = mode == 'write';
     final isDraw = mode == 'draw';
+    final isStory = mode == 'story';
+    final isGuess = mode == 'guess';
     final clueIsDrawing = task['clue'] is List;
     return Card(
       child: Padding(
@@ -624,7 +676,9 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
             Text(
               isWrite
                   ? 'Tu frase inicial'
-                  : (isDraw ? 'Tu turno · DIBUJAR' : 'Tu turno · DESCRIBIR'),
+                  : (isDraw
+                      ? 'Tu turno · DIBUJAR'
+                      : (isStory ? 'Continúa la historia' : 'Tu turno · DESCRIBIR')),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             Text('Libro de: ${task['bookOwnerName'] ?? 'Jugador'}'),
@@ -645,22 +699,38 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
                 ),
               ),
             ] else if (isDraw) ...[
-              const Text('Dibuja lo que representa la frase recibida:'),
+              const Text('Dibuja lo que recibiste:'),
               const SizedBox(height: 8),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    task['clue']?.toString() ?? '',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleMedium,
+              if (clueIsDrawing)
+                AspectRatio(
+                  aspectRatio: 1.45,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(color: Colors.black26),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: CustomPaint(
+                      painter: _DrawingPainter(_decodeStrokes(task['clue'])),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                )
+              else
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      task['clue']?.toString() ?? 'Dibuja una escena para comenzar',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ),
                 ),
-              ),
               const SizedBox(height: 10),
               _DrawingPad(
                 strokes: _strokes,
@@ -685,9 +755,22 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
                 ],
               ),
             ] else ...[
-              const Text('Mira el dibujo y escribe qué crees que representa:'),
+              Text(isStory
+                  ? 'Lee la frase anterior y continúa la historia:'
+                  : 'Mira el dibujo y escribe qué crees que representa:'),
               const SizedBox(height: 8),
-              if (clueIsDrawing)
+              if (isStory && task['clue'] != null)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(task['clue'].toString()),
+                  ),
+                )
+              else if (clueIsDrawing)
                 AspectRatio(
                   aspectRatio: 1.45,
                   child: DecoratedBox(
@@ -711,7 +794,7 @@ class _LocalDrawingGameState extends State<LocalDrawingGame> {
                 minLines: 2,
                 maxLines: 4,
                 decoration: const InputDecoration(
-                  labelText: '¿Qué crees que representa?',
+                  labelText: isStory ? 'Continúa la historia' : '¿Qué crees que representa?',
                   border: OutlineInputBorder(),
                 ),
               ),
