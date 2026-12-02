@@ -44,13 +44,15 @@ All phones must be on the same local subnet. Some Wi-Fi routers enable client is
 - [x] Decode the original four APK splits and recover Flutter assets.
 - [x] Identify the original online Socket.IO/server-discovery path.
 - [x] Implement local host/client WebSocket transport with direct IP.
-- [x] Add a Flutter host/join test screen and player list.
+- [x] Add a Flutter host/join screen, player list and local chat.
+- [x] Add a playable shared-prompt drawing round with touch canvas, undo, clear and drawing gallery; strokes travel through the offline LAN WebSocket.
 - [x] Add tests for IP joining, room presence, event relay, host events, PIN rejection and rejecting public/DNS destinations.
 - [x] Add CI workflows for Dart tests and ARMv7/ARM64 demo APK builds.
-- [ ] Obtain successful CI results for the new LAN tests and dual-ABI APK builds.
+- [x] Pass static analysis and all six local networking integration tests (IP join, presence, host event, guest drawing event relay, ready state, public/DNS rejection and wrong PIN).
+- [ ] Complete the universal and split ARMv7/ARM64 APK build, then verify the APK ABI contents and attach the build artifact.
 - [ ] Test two physical Android phones on a hotspot with mobile data disabled.
-- [ ] Rebuild the recovered drawing/game UI on top of the local transport.
+- [x] Add an independent local drawing-round UI on top of the LAN transport.
 - [ ] Reconstruct the original game's round/turn rules and drawing payloads.
 - [ ] Replace the original AOT-only UI/logic with the rebuilt source and create the complete local-only APK.
 
-**Important:** the current `local-lan/demo_flutter` app is a network prototype, not yet the complete Gartic Phone game. The original AOT UI has not yet been merged with it, and no final full-game ARMv7 APK is claimed. The CI build is intended to validate the LAN prototype's `armeabi-v7a` and `arm64-v8a` outputs first.
+**Important:** the current `local-lan/demo_flutter` app is a playable local drawing prototype, not the complete original Gartic Phone telephone game. The recovered APK contains AOT-only Dart code; no original Dart source was recovered, so the original screens and chained prompt/drawing round rules have not been reconstructed. A completed APK from this branch will be the new local drawing prototype, not a byte-for-byte conversion of the original game. Real two-phone hotspot testing is still required; CI tests use loopback networking.
