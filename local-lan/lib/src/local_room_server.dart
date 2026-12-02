@@ -140,7 +140,7 @@ class LocalRoomServer {
             return;
           }
 
-          playerId = 'p\${++_nextPlayer}';
+          playerId = 'p${++_nextPlayer}';
           final name = _cleanName((message['name'] ?? '').toString());
           _players[playerId!] = _LocalPlayer(
             id: playerId!,
