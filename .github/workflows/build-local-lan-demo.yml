@@ -1,0 +1,89 @@
+name: Build local Wi-Fi and hotspot APKs
+
+on:
+  push:
+    paths:
+      - "local-lan/**"
+      - ".github/workflows/build-local-lan-demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android project files
+        working-directory: local-lan/demo_flutter
+        run: |
+          cp pubspec.yaml /tmp/lan-pubspec.yaml
+          cp lib/main.dart /tmp/lan-main.dart
+          flutter create --platforms=android --org com.garticphone --project-name gartic_phone_lan_demo .
+          cp /tmp/lan-pubspec.yaml pubspec.yaml
+          cp /tmp/lan-main.dart lib/main.dart
+
+      - name: Allow local-only ws:// transport and set Android API floor
+        working-directory: local-lan/demo_flutter
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          if 'android:usesCleartextTraffic=' not in text:
+              text = text.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+          manifest.write_text(text)
+          for name in ("android/app/build.gradle", "android/app/build.gradle.kts"):
+              path = Path(name)
+              if not path.exists():
+                  continue
+              text = path.read_text()
+              text = text.replace("minSdk = flutter.minSdkVersion", "minSdk = 24")
+              text = text.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 24")
+              path.write_text(text)
+          PY
+
+      - name: Resolve Flutter dependencies
+        working-directory: local-lan/demo_flutter
+        run: flutter pub get
+
+      - name: Analyze Flutter LAN app
+        working-directory: local-lan/demo_flutter
+        run: flutter analyze --fatal-infos
+
+      - name: Build ARMv7 and ARM64 APKs
+        working-directory: local-lan/demo_flutter
+        run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+
+      - name: Verify native ABI contents
+        working-directory: local-lan/demo_flutter
+        run: |
+          set -euo pipefail
+          APK_DIR="build/app/outputs/flutter-apk"
+          test -s "$APK_DIR/app-armeabi-v7a-release.apk"
+          test -s "$APK_DIR/app-arm64-v8a-release.apk"
+          mkdir -p abi-check
+          for apk in "$APK_DIR"/*.apk; do
+            unzip -Z1 "$apk" | grep -E '^lib/(armeabi-v7a|arm64-v8a)/' | sort -u > "abi-check/$(basename "$apk").txt"
+            test -s "abi-check/$(basename "$apk").txt"
+          done
+          cat abi-check/*.txt
+
+      - name: Upload local LAN APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: gartic-phone-local-lan-prototype
+          path: |
+            local-lan/demo_flutter/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 30
