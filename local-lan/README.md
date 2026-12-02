@@ -30,7 +30,9 @@ The APK should not try to turn Android's full tethering hotspot on silently. And
 - `/health`: local health endpoint for diagnosis.
 - `/ws`: WebSocket lobby and game-event endpoint.
 - `localIpv4Addresses()`: enumerates private addresses available on the phone.
-- `broadcastHostEvent()`: relays host-originated game actions.
+- `broadcastHostEvent()`: relays host-originated public game actions.
+- `sendHostEventToPlayer()`: delivers a private prompt/turn to exactly one guest.
+- Guest `turn_submitted` events are delivered to the host coordinator only; they are not broadcast to the other guests.
 
 `LocalRoomClient`:
 - `connect(hostIp, pin, playerName)`: connects directly by IP.
@@ -39,4 +41,4 @@ The APK should not try to turn Android's full tethering hotspot on silently. And
 
 ## Current status / honesty
 
-This is a new, testable local-network module, not yet wired into the recovered Flutter AOT app. The original APK contains only ARM64 native Flutter binaries and has no recoverable project source. The next integration step is to rebuild the app UI around the recovered visual assets and this LAN transport, then package true `armeabi-v7a` and `arm64-v8a` builds.
+The current Flutter demo is a new offline LAN rebuild, not a byte-for-byte edit of the original compiled APK. It now includes an early sequential telephone chain: the host starts a phrase, the active player privately draws or describes, the result is handed to the next player, and everyone receives the final reveal. The chain is a first reconstructed mode; the complete original screen flow, multiple-book rotation and alternate modes remain to be implemented. The universal build workflow packages both `armeabi-v7a` and `arm64-v8a` in one APK. CI checks the local transport on loopback; a two-physical-phone hotspot test remains necessary.
