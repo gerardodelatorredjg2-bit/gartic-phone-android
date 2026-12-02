@@ -1,0 +1,53 @@
+name: Decompile Gartic Phone APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/decompile-apks.sh"
+      - ".github/workflows/decompile-apks.yml"
+      - "input/Gartic Phone.apks.zip"
+
+permissions:
+  contents: read
+
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install APK reverse-engineering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool binutils unzip zip
+
+      - name: Decode APK splits and inspect native code
+        run: bash tools/decompile-apks.sh "input/Gartic Phone.apks.zip"
+
+      - name: Package decompiled output
+        if: always()
+        run: |
+          if [ -d build/decompile ]; then
+            cd build/decompile
+            zip -qr "$GITHUB_WORKSPACE/Gartic-Phone-decompiled.zip" .
+          fi
+
+      - name: Upload decompilation and ABI report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gartic-phone-decompiled-analysis
+          path: |
+            Gartic-Phone-decompiled.zip
+            build/decompile/
+            analysis/decompilation-report.md
+          if-no-files-found: warn
+          retention-days: 30
